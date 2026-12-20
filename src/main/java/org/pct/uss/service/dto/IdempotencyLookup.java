@@ -1,7 +1,7 @@
 package org.pct.uss.service.dto;
 
-public record IdempotencyLookup(
+public record IdempotencyLookup<R>(
         String requestHash,
-        BookingResult bookingResult
+        R result
 ) {
 }

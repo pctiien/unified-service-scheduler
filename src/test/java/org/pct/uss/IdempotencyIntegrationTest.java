@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.pct.uss.repository.AppointmentRepository;
 import org.pct.uss.repository.IdempotencyKeyRepository;
 import org.pct.uss.service.BookingService;
-import org.pct.uss.service.IdempotencyService;
 import org.pct.uss.service.dto.BookingCommand;
 import org.pct.uss.service.dto.BookingResult;
 import org.pct.uss.support.AbstractIntegrationTest;
@@ -30,6 +29,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @AutoConfigureMockMvc
 class IdempotencyIntegrationTest extends AbstractIntegrationTest {
@@ -50,7 +51,7 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
     BookingService bookingService;
 
     @Autowired
-    IdempotencyService idempotencyService;
+    PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void cleanBefore() {
@@ -154,8 +155,11 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
         bookingService.book(new BookingCommand(
                 1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00")), "duplicate-key");
 
-        assertThatThrownBy(() -> idempotencyService.reserve("duplicate-key", "another-hash"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(() -> transactionTemplate.execute(status -> {
+            idempotencyKeyRepository.insertReservation("duplicate-key", "another-hash");
+            return null;
+        })).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

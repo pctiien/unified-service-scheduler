@@ -21,13 +21,16 @@ import org.pct.uss.repository.ServiceTypeRepository;
 import org.pct.uss.repository.TechnicianRepository;
 import org.pct.uss.repository.VehicleRepository;
 import org.pct.uss.service.BookingTransactionService;
-import org.pct.uss.service.IdempotencyService;
 import org.pct.uss.service.dto.BookingCommand;
 import org.pct.uss.service.dto.BookingResult;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Pure transactional booking core. It deliberately has no idempotency dependency;
+ * the outer idempotency transaction joins its {@code @Transactional} method.
+ */
 @Service
 @RequiredArgsConstructor
 public class BookingTransactionServiceImpl implements BookingTransactionService {
@@ -38,11 +41,10 @@ public class BookingTransactionServiceImpl implements BookingTransactionService 
     private final TechnicianRepository technicianRepository;
     private final ServiceBayRepository serviceBayRepository;
     private final AppointmentRepository appointmentRepository;
-    private final IdempotencyService idempotencyService;
 
     @Override
     @Transactional
-    public BookingResult book(BookingCommand request, String idempotencyKey, String requestHash) {
+    public BookingResult book(BookingCommand request) {
         ServiceType serviceType = serviceTypeRepository.findById(request.serviceTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Service type not found: " + request.serviceTypeId()));
@@ -57,14 +59,6 @@ public class BookingTransactionServiceImpl implements BookingTransactionService 
                 .withOffsetSameInstant(ZoneOffset.UTC)
                 .toLocalDateTime();
         TimeInterval interval = TimeInterval.of(start, serviceType.getDurationMinutes());
-
-        // Reserve the idempotency key inside this transaction before taking resource locks.
-        // A concurrent request with the same key blocks on the primary key and then gets a
-        // duplicate-key failure, which the non-transactional orchestrator turns into a replay.
-        // If this booking fails later, the reservation rolls back with the appointment.
-        if (idempotencyKey != null) {
-            idempotencyService.reserve(idempotencyKey, requestHash);
-        }
 
         // Candidate selection is read-only and shared with AvailabilityService; booking
         // pages it to one candidate per resource. We deliberately lock only the chosen
@@ -118,10 +112,6 @@ public class BookingTransactionServiceImpl implements BookingTransactionService 
         appointment.setStatus(AppointmentStatus.CONFIRMED);
 
         Appointment saved = appointmentRepository.save(appointment);
-
-        if (idempotencyKey != null) {
-            idempotencyService.attach(idempotencyKey, saved);
-        }
 
         return BookingResult.from(saved);
     }

@@ -53,27 +53,29 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
 ## Booking flow (happy path)
 
 1. Client sends `POST /api/v1/appointments` with `vehicleId`, `serviceTypeId`, `dealershipId`, `startTime` (ISO-8601 with offset).
-2. Controller validates the request and calls `BookingService.book(BookingCommand, Idempotency-Key)` (header optional).
-3. Service resolves service type/duration, vehicle, dealership, converts the start to UTC and builds a half-open `TimeInterval`.
-4. One transaction in `BookingTransactionService`:
-   - if an `Idempotency-Key` was supplied, reserve the `idempotency_keys` row **before** resource locks (native INSERT; duplicate PK aborts this transaction);
-   - find qualified active technicians and active bays with no overlapping `CONFIRMED` appointment;
-   - if either list is empty → `409` conflict;
-   - lock the chosen technician row, then the chosen bay row (`SELECT ... FOR UPDATE`);
-   - re-check overlap with a **locking read** (`FOR UPDATE`);
-   - if still conflicting → `409`;
-   - insert the appointment with status `CONFIRMED`;
-   - if a key was reserved, attach it to the saved appointment;
+2. Controller validates the request and calls `BookingService.book(BookingCommand, Idempotency-Key)` (header optional); the bean is `BookingIdempotencyService`.
+3. `BookingIdempotencyService` delegates to the generic `IdempotencyService` with the separate `BookingIdempotencyHandler` (Strategy) and translates generic idempotency conflicts into the booking conflict exception.
+4. `IdempotencyService` validates the key, computes the canonical hash, and looks for an existing result in a read-only `REQUIRES_NEW` transaction (via `IdempotencyTransactionService`):
+   - key exists + same hash → replay with `201`, no new booking;
+   - key exists + different hash → `409`;
+   - no key or no existing record → proceed.
+5. `IdempotencyTransactionService` opens a `REQUIRES_NEW` write transaction:
+   - `BookingIdempotencyHandler.reserve(...)` performs a native INSERT **before** resource locks; duplicate PK aborts the write;
+   - `BookingIdempotencyHandler.perform(...)` calls the pure `BookingTransactionService`: resolve IDs and duration, select candidates, lock technician then bay, re-check overlap, insert appointment; it joins the write transaction;
+   - `BookingIdempotencyHandler.attach(...)` links the appointment id to the key with a native UPDATE;
    - commit.
-5. Return `201` with the appointment snapshot.
+6. Return `201` with the appointment snapshot.
 
 ## Idempotency
 
+- Design patterns: marker `IdempotentCommand`, Strategy `IdempotencyHandler`, Template Method-style orchestration in `IdempotencyServiceImpl`.
+- `BookingCommand implements IdempotentCommand`. `BookingIdempotencyHandler` is the only class holding booking-specific idempotency mechanics (hash, lookup mapping, native reserve/attach); `BookingTransactionServiceImpl` has no idempotency dependency.
 - Optional `Idempotency-Key`; request hash is SHA-256 of the canonical string `v1|vehicleId|serviceTypeId|dealershipId|startTimeInstant`.
 - Same key + same hash → replay the stored appointment (`201`, no new booking); same key + different hash → `409`.
-- The key is reserved inside the booking transaction before resource locks, then `appointment_id` is attached after the appointment insert. Failed bookings roll back the reservation.
-- Concurrent same-key requests: primary-key uniqueness blocks the second transaction; the loser rolls back, and the non-transactional `BookingService` re-reads the committed key for replay/mismatch.
-- `BookingTransactionService` owns the transactional write; `BookingService` owns idempotency orchestration. `IdempotencyKeyRepository` uses native INSERT/UPDATE because `IdempotencyKey` has a client-assigned PK (JPA `save()` would use merge).
+- Transaction boundaries: `IdempotencyServiceImpl` is non-transactional; `IdempotencyTransactionServiceImpl` uses `@Transactional(readOnly = true, propagation = REQUIRES_NEW)` for lookups and `@Transactional(propagation = REQUIRES_NEW)` for reserve/perform/attach. `BookingTransactionServiceImpl` joins the write transaction.
+- The key is reserved inside the write transaction before resource locks, then `appointment_id` is attached after the appointment insert. Failed writes roll back the reservation.
+- Concurrent same-key requests: primary-key uniqueness blocks the second write transaction; the loser rolls back, and the outer orchestrator re-reads the committed key in a fresh read transaction for replay/mismatch.
+- `IdempotencyKeyRepository` uses native INSERT/UPDATE because the key has a client-assigned PK (JPA `save()` would take the merge path).
 
 ## Availability flow (additional UX endpoint)
 

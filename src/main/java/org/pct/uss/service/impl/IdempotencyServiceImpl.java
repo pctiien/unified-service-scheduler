@@ -1,68 +1,78 @@
 package org.pct.uss.service.impl;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.pct.uss.domain.model.Appointment;
-import org.pct.uss.repository.IdempotencyKeyRepository;
+import org.pct.uss.exception.IdempotencyConflictException;
+import org.pct.uss.exception.RequestValidationException;
+import org.pct.uss.service.IdempotencyHandler;
 import org.pct.uss.service.IdempotencyService;
-import org.pct.uss.service.dto.BookingCommand;
-import org.pct.uss.service.dto.BookingResult;
+import org.pct.uss.service.IdempotencyTransactionService;
+import org.pct.uss.service.IdempotentCommand;
 import org.pct.uss.service.dto.IdempotencyLookup;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Non-transactional idempotency orchestrator. Transaction boundaries live in
+ * {@link IdempotencyTransactionService}; this class must not become transactional
+ * because it catches a duplicate-key failure after the write transaction has rolled
+ * back and then performs a fresh lookup.
+ */
 @Service
 @RequiredArgsConstructor
 public class IdempotencyServiceImpl implements IdempotencyService {
 
-    private static final String HASH_ALGORITHM = "SHA-256";
+    private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 64;
 
-    private final IdempotencyKeyRepository idempotencyKeyRepository;
-
-    @Override
-    public String hash(BookingCommand request) {
-        String canonical = "v1|"
-                + request.vehicleId() + "|"
-                + request.serviceTypeId() + "|"
-                + request.dealershipId() + "|"
-                + request.startTime().toInstant();
-        return sha256Hex(canonical);
-    }
+    private final IdempotencyTransactionService transactionService;
 
     @Override
-    @Transactional(readOnly = true)
-    public Optional<IdempotencyLookup> find(String idempotencyKey) {
-        return idempotencyKeyRepository.findById(idempotencyKey)
-                .map(key -> new IdempotencyLookup(
-                        key.getRequestHash(),
-                        BookingResult.from(key.getAppointment())));
-    }
+    public <C extends IdempotentCommand, R> R execute(
+            String idempotencyKey,
+            C command,
+            IdempotencyHandler<C, R> handler
+    ) {
+        if (idempotencyKey == null) {
+            return transactionService.execute(command, handler);
+        }
 
-    @Override
-    @Transactional
-    public void reserve(String idempotencyKey, String requestHash) {
-        // IdempotencyKey has a client-assigned PK, so JpaRepository.save() would treat
-        // the new entity as detached and use merge(). A native INSERT is required to
-        // surface the primary-key conflict for concurrent same-key requests.
-        idempotencyKeyRepository.insertReservation(idempotencyKey, requestHash);
-    }
+        validateIdempotencyKey(idempotencyKey);
+        String requestHash = handler.requestHash(command);
 
-    @Override
-    @Transactional
-    public void attach(String idempotencyKey, Appointment appointment) {
-        idempotencyKeyRepository.attachAppointment(idempotencyKey, appointment.getId());
-    }
+        Optional<IdempotencyLookup<R>> existing = transactionService.find(idempotencyKey, handler);
+        if (existing.isPresent()) {
+            return replayOrConflict(existing.get(), requestHash);
+        }
 
-    private String sha256Hex(String value) {
         try {
-            MessageDigest digest = MessageDigest.getInstance(HASH_ALGORITHM);
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is not available", exception);
+            return transactionService.execute(idempotencyKey, requestHash, command, handler);
+        } catch (DataIntegrityViolationException exception) {
+            // The write transaction is already rolled back. Re-read the committed
+            // winner in a fresh read transaction to distinguish replay from payload
+            // mismatch; if no winner exists, this was some other constraint failure.
+            Optional<IdempotencyLookup<R>> winner = transactionService.find(idempotencyKey, handler);
+            if (winner.isPresent()) {
+                return replayOrConflict(winner.get(), requestHash);
+            }
+            throw exception;
+        }
+    }
+
+    private <R> R replayOrConflict(IdempotencyLookup<R> lookup, String requestHash) {
+        if (!lookup.requestHash().equals(requestHash)) {
+            throw new IdempotencyConflictException(
+                    "Idempotency key was already used with a different request payload");
+        }
+        return lookup.result();
+    }
+
+    private void validateIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey.isBlank()) {
+            throw new RequestValidationException("Idempotency-Key must not be blank");
+        }
+        if (idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
+            throw new RequestValidationException(
+                    "Idempotency-Key must be at most " + MAX_IDEMPOTENCY_KEY_LENGTH + " characters");
         }
     }
 }

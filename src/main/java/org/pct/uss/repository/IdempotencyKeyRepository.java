@@ -8,6 +8,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, String> {
 
+    /**
+     * Reserves a key with a native INSERT inside the caller's idempotency write transaction.
+     * Native SQL is required because the key is a client-assigned primary key: JPA
+     * {@code save()} would treat a new entity as detached and take the merge path, hiding
+     * the duplicate-key conflict used for concurrent-request serialization.
+     */
     @Modifying
     @Query(value = """
             INSERT INTO idempotency_keys (idempotency_key, request_hash)
@@ -18,6 +24,9 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
             @Param("requestHash") String requestHash
     );
 
+    /**
+     * Links the reserved key to the appointment id in the same write transaction.
+     */
     @Modifying
     @Query(value = """
             UPDATE idempotency_keys

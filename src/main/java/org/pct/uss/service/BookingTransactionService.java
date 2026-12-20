@@ -4,11 +4,11 @@ import org.pct.uss.service.dto.BookingCommand;
 import org.pct.uss.service.dto.BookingResult;
 
 /**
- * Internal transactional booking write. The public {@link BookingService} orchestrates
- * idempotency around this boundary so a duplicate idempotency key can be handled after
- * the booking transaction has rolled back.
+ * Pure transactional booking logic. Idempotency is handled by the outer idempotency
+ * service; this service only resolves resources, locks them, re-checks overlap, and
+ * persists the appointment.
  */
 public interface BookingTransactionService {
 
-    BookingResult book(BookingCommand request, String idempotencyKey, String requestHash);
+    BookingResult book(BookingCommand request);
 }

@@ -1,134 +1,157 @@
 package org.pct.uss.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.pct.uss.domain.AppointmentStatus;
-import org.pct.uss.domain.model.Appointment;
-import org.pct.uss.domain.model.Customer;
-import org.pct.uss.domain.model.Dealership;
-import org.pct.uss.domain.model.IdempotencyKey;
-import org.pct.uss.domain.model.ServiceBay;
-import org.pct.uss.domain.model.ServiceType;
-import org.pct.uss.domain.model.Technician;
-import org.pct.uss.domain.model.Vehicle;
-import org.pct.uss.repository.IdempotencyKeyRepository;
-import org.pct.uss.service.dto.BookingCommand;
-import org.pct.uss.service.dto.BookingResult;
+import org.pct.uss.exception.IdempotencyConflictException;
+import org.pct.uss.exception.RequestValidationException;
+import org.pct.uss.service.IdempotencyHandler;
+import org.pct.uss.service.IdempotencyTransactionService;
+import org.pct.uss.service.IdempotentCommand;
 import org.pct.uss.service.dto.IdempotencyLookup;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class IdempotencyServiceImplTest {
 
     private static final String KEY = "key-1";
     private static final String HASH = "hash-1";
+    private static final TestCommand COMMAND = new TestCommand();
 
     @Mock
-    private IdempotencyKeyRepository idempotencyKeyRepository;
+    private IdempotencyTransactionService transactionService;
+
+    @Mock
+    private IdempotencyHandler<TestCommand, String> handler;
 
     @InjectMocks
     private IdempotencyServiceImpl service;
 
     @Test
-    void hashIsStableForEquivalentInstantsAcrossOffsets() {
-        BookingCommand plusSeven = new BookingCommand(
-                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00"));
-        BookingCommand utc = new BookingCommand(
-                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T03:20:00Z"));
+    void nullKeyDelegatesToTransactionServiceWithoutLookup() {
+        when(transactionService.execute(COMMAND, handler)).thenReturn("result");
 
-        String first = service.hash(plusSeven);
-        String second = service.hash(utc);
+        String result = service.execute(null, COMMAND, handler);
 
-        assertThat(first).isEqualTo(second).hasSize(64).matches("[0-9a-f]{64}");
+        assertThat(result).isEqualTo("result");
+        verify(transactionService).execute(COMMAND, handler);
+        verifyNoInteractions(handler);
     }
 
     @Test
-    void hashChangesWhenBookingPayloadChanges() {
-        BookingCommand original = new BookingCommand(
-                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00"));
-        BookingCommand differentVehicle = new BookingCommand(
-                2L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00"));
-        BookingCommand differentStart = new BookingCommand(
-                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T11:20:00+07:00"));
+    void newKeyLooksUpThenExecutesTransaction() {
+        when(handler.requestHash(COMMAND)).thenReturn(HASH);
+        when(transactionService.find(KEY, handler)).thenReturn(Optional.empty());
+        when(transactionService.execute(KEY, HASH, COMMAND, handler)).thenReturn("result");
 
-        assertThat(service.hash(differentVehicle)).isNotEqualTo(service.hash(original));
-        assertThat(service.hash(differentStart)).isNotEqualTo(service.hash(original));
+        String result = service.execute(KEY, COMMAND, handler);
+
+        assertThat(result).isEqualTo("result");
+        verify(handler).requestHash(COMMAND);
+        verify(transactionService).find(KEY, handler);
+        verify(transactionService).execute(KEY, HASH, COMMAND, handler);
     }
 
     @Test
-    void findReturnsEmptyWhenKeyDoesNotExist() {
-        when(idempotencyKeyRepository.findById(KEY)).thenReturn(Optional.empty());
+    void existingKeyWithMatchingHashReplays() {
+        when(handler.requestHash(COMMAND)).thenReturn(HASH);
+        when(transactionService.find(KEY, handler))
+                .thenReturn(Optional.of(new IdempotencyLookup<>(HASH, "stored")));
 
-        assertThat(service.find(KEY)).isEmpty();
+        String result = service.execute(KEY, COMMAND, handler);
+
+        assertThat(result).isEqualTo("stored");
+        verify(transactionService, never()).execute(KEY, HASH, COMMAND, handler);
     }
 
     @Test
-    void findMapsStoredKeyAndAppointment() {
-        Appointment appointment = appointment();
-        IdempotencyKey stored = new IdempotencyKey();
-        stored.setIdempotencyKey(KEY);
-        stored.setRequestHash(HASH);
-        stored.setAppointment(appointment);
-        when(idempotencyKeyRepository.findById(KEY)).thenReturn(Optional.of(stored));
+    void existingKeyWithDifferentHashConflicts() {
+        when(handler.requestHash(COMMAND)).thenReturn(HASH);
+        when(transactionService.find(KEY, handler))
+                .thenReturn(Optional.of(new IdempotencyLookup<>("other", "stored")));
 
-        Optional<IdempotencyLookup> lookup = service.find(KEY);
+        assertThatThrownBy(() -> service.execute(KEY, COMMAND, handler))
+                .isInstanceOf(IdempotencyConflictException.class)
+                .hasMessage("Idempotency key was already used with a different request payload");
 
-        assertThat(lookup).isPresent();
-        assertThat(lookup.get().requestHash()).isEqualTo(HASH);
-        assertThat(lookup.get().bookingResult()).isEqualTo(BookingResult.from(appointment));
+        verify(transactionService, never()).execute(KEY, HASH, COMMAND, handler);
     }
 
     @Test
-    void reserveInsertsKeyWithoutAppointment() {
-        service.reserve(KEY, HASH);
+    void duplicateKeyReplaysTheStoredWinner() {
+        when(handler.requestHash(COMMAND)).thenReturn(HASH);
+        when(transactionService.find(KEY, handler))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new IdempotencyLookup<>(HASH, "winner")));
+        when(transactionService.execute(KEY, HASH, COMMAND, handler))
+                .thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        verify(idempotencyKeyRepository).insertReservation(KEY, HASH);
+        String result = service.execute(KEY, COMMAND, handler);
+
+        assertThat(result).isEqualTo("winner");
+        verify(transactionService, times(2)).find(KEY, handler);
     }
 
     @Test
-    void attachLinksAppointmentAndSavesReservation() {
-        Appointment appointment = appointment();
+    void duplicateKeyWithDifferentWinnerHashConflicts() {
+        when(handler.requestHash(COMMAND)).thenReturn(HASH);
+        when(transactionService.find(KEY, handler))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new IdempotencyLookup<>("other", "winner")));
+        when(transactionService.execute(KEY, HASH, COMMAND, handler))
+                .thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        service.attach(KEY, appointment);
+        assertThatThrownBy(() -> service.execute(KEY, COMMAND, handler))
+                .isInstanceOf(IdempotencyConflictException.class);
 
-        verify(idempotencyKeyRepository).attachAppointment(KEY, appointment.getId());
+        verify(transactionService, times(2)).find(KEY, handler);
     }
 
-    private Appointment appointment() {
-        Customer customer = new Customer();
-        customer.setId(5L);
-        Vehicle vehicle = new Vehicle();
-        vehicle.setId(1L);
-        vehicle.setCustomer(customer);
-        Dealership dealership = new Dealership();
-        dealership.setId(1L);
-        ServiceType serviceType = new ServiceType();
-        serviceType.setId(2L);
-        Technician technician = new Technician();
-        technician.setId(10L);
-        ServiceBay serviceBay = new ServiceBay();
-        serviceBay.setId(20L);
+    @Test
+    void duplicateKeyWithoutStoredWinnerIsRethrown() {
+        when(handler.requestHash(COMMAND)).thenReturn(HASH);
+        when(transactionService.find(KEY, handler))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.empty());
+        when(transactionService.execute(KEY, HASH, COMMAND, handler))
+                .thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        Appointment appointment = new Appointment();
-        appointment.setId(99L);
-        appointment.setCustomer(customer);
-        appointment.setVehicle(vehicle);
-        appointment.setDealership(dealership);
-        appointment.setServiceType(serviceType);
-        appointment.setTechnician(technician);
-        appointment.setServiceBay(serviceBay);
-        appointment.setStartTime(LocalDateTime.of(2026, 12, 21, 3, 20));
-        appointment.setEndTime(LocalDateTime.of(2026, 12, 21, 4, 50));
-        appointment.setStatus(AppointmentStatus.CONFIRMED);
-        return appointment;
+        assertThatThrownBy(() -> service.execute(KEY, COMMAND, handler))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessage("duplicate");
+
+        verify(transactionService, times(2)).find(KEY, handler);
+    }
+
+    @Test
+    void blankKeyIsRejected() {
+        assertThatThrownBy(() -> service.execute("   ", COMMAND, handler))
+                .isInstanceOf(RequestValidationException.class)
+                .hasMessage("Idempotency-Key must not be blank");
+
+        verifyNoInteractions(transactionService, handler);
+    }
+
+    @Test
+    void overlongKeyIsRejected() {
+        assertThatThrownBy(() -> service.execute("a".repeat(65), COMMAND, handler))
+                .isInstanceOf(RequestValidationException.class)
+                .hasMessage("Idempotency-Key must be at most 64 characters");
+
+        verifyNoInteractions(transactionService, handler);
+    }
+
+    private static final class TestCommand implements IdempotentCommand {
     }
 }
