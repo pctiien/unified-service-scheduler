@@ -4,7 +4,6 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.pct.uss.application.exception.AppointmentConflictException;
 import org.pct.uss.application.exception.ResourceNotFoundException;
-import org.pct.uss.observability.RequestIdFilter;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,8 +20,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException exception) {
-        List<ApiError.FieldViolation> details = exception.getBindingResult().getFieldErrors().stream()
-                .map(error -> new ApiError.FieldViolation(error.getField(), error.getDefaultMessage()))
+        List<String> details = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .toList();
         return ResponseEntity.badRequest().body(ApiError.of(
                 ApiErrorCode.VALIDATION_ERROR, "Request validation failed", traceId(), details));
@@ -58,6 +57,6 @@ public class GlobalExceptionHandler {
     }
 
     private String traceId() {
-        return MDC.get(RequestIdFilter.TRACE_ID_MDC_KEY);
+        return MDC.get("traceId");
     }
 }

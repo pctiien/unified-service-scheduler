@@ -1,9 +1,11 @@
 package org.pct.uss;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,7 +60,6 @@ class BookingApiIntegrationTest extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(1, 2, 1, "2026-12-21T10:20:00+07:00")))
                 .andExpect(status().isCreated())
-                .andExpect(header().exists("X-Request-Id"))
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.customerId").value(1))
                 .andExpect(jsonPath("$.vehicleId").value(1))
@@ -106,7 +107,7 @@ class BookingApiIntegrationTest extends AbstractIntegrationTest {
                         .content(bookingJson(1, 2, 1, "2026-12-21T10:30:00+07:00")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPOINTMENT_CONFLICT"))
-                .andExpect(jsonPath("$.traceId").isString());
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
 
         assertThat(appointmentRepository.count()).isEqualTo(1);
     }
@@ -133,8 +134,21 @@ class BookingApiIntegrationTest extends AbstractIntegrationTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.traceId").isString())
-                .andExpect(jsonPath("$.details[0].field").exists());
+                .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.details[0]").value(containsString("vehicleId")));
+    }
+
+    @Test
+    void traceIdIsGeneratedByServerTracingNotClientHeader() throws Exception {
+        mockMvc.perform(post("/api/v1/appointments")
+                        .header("X-Request-Id", "client-supplied")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"serviceTypeId":2,"dealershipId":1,"startTime":"2026-12-21T10:00:00+07:00"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")))
+                .andExpect(jsonPath("$.traceId").value(not("client-supplied")));
     }
 
     @Test

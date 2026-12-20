@@ -6,11 +6,8 @@ public record ApiError(
         String code,
         String message,
         String traceId,
-        List<FieldViolation> details
+        List<String> details
 ) {
-
-    public record FieldViolation(String field, String message) {
-    }
 
     public static ApiError of(ApiErrorCode code, String message, String traceId) {
         return new ApiError(code.name(), message, traceId, List.of());
@@ -20,7 +17,7 @@ public record ApiError(
             ApiErrorCode code,
             String message,
             String traceId,
-            List<FieldViolation> details
+            List<String> details
     ) {
         return new ApiError(code.name(), message, traceId, details);
     }
