@@ -1,4 +1,4 @@
-package org.pct.uss.application;
+package org.pct.uss.service.dto;
 
 import java.time.LocalDateTime;
 import org.pct.uss.domain.AppointmentStatus;

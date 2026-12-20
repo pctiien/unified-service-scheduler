@@ -2,7 +2,7 @@ package org.pct.uss.api.dto;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
-import org.pct.uss.application.BookingResult;
+import org.pct.uss.service.dto.BookingResult;
 
 public record AppointmentResponse(
         Long id,

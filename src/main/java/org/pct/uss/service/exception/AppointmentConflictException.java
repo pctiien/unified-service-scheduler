@@ -1,4 +1,4 @@
-package org.pct.uss.application.exception;
+package org.pct.uss.service.exception;
 
 public class AppointmentConflictException extends RuntimeException {
 

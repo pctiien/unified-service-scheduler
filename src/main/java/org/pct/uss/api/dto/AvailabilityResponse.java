@@ -1,7 +1,7 @@
 package org.pct.uss.api.dto;
 
 import java.util.List;
-import org.pct.uss.application.AvailabilityResult;
+import org.pct.uss.service.dto.AvailabilityResult;
 
 public record AvailabilityResponse(
         boolean available,

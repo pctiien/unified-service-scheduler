@@ -1,6 +1,6 @@
 package org.pct.uss.api.dto;
 
-import org.pct.uss.application.AvailabilityResult;
+import org.pct.uss.service.dto.AvailabilityResult;
 
 public record ServiceBayOption(Long id, String name) {
 

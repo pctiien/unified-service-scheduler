@@ -1,11 +1,14 @@
-package org.pct.uss.application;
+package org.pct.uss.service.impl;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.pct.uss.application.exception.AppointmentConflictException;
-import org.pct.uss.application.exception.ResourceNotFoundException;
+import org.pct.uss.service.BookingService;
+import org.pct.uss.service.dto.BookingCommand;
+import org.pct.uss.service.dto.BookingResult;
+import org.pct.uss.service.exception.AppointmentConflictException;
+import org.pct.uss.service.exception.ResourceNotFoundException;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.domain.model.Appointment;
 import org.pct.uss.domain.model.Dealership;
@@ -25,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class BookingService {
+public class BookingServiceImpl implements BookingService {
 
     private final VehicleRepository vehicleRepository;
     private final ServiceTypeRepository serviceTypeRepository;
@@ -34,6 +37,7 @@ public class BookingService {
     private final ServiceBayRepository serviceBayRepository;
     private final AppointmentRepository appointmentRepository;
 
+    @Override
     @Transactional
     public BookingResult book(BookingCommand request) {
         ServiceType serviceType = serviceTypeRepository.findById(request.serviceTypeId())

@@ -1,4 +1,4 @@
-package org.pct.uss.application;
+package org.pct.uss.service.dto;
 
 import java.util.List;
 

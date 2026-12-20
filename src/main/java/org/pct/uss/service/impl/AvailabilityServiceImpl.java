@@ -1,4 +1,4 @@
-package org.pct.uss.application;
+package org.pct.uss.service.impl;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -6,7 +6,9 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.pct.uss.application.exception.ResourceNotFoundException;
+import org.pct.uss.service.AvailabilityService;
+import org.pct.uss.service.dto.AvailabilityResult;
+import org.pct.uss.service.exception.ResourceNotFoundException;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.domain.model.ServiceBay;
 import org.pct.uss.domain.model.ServiceType;
@@ -21,13 +23,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class AvailabilityService {
+public class AvailabilityServiceImpl implements AvailabilityService {
 
     private final DealershipRepository dealershipRepository;
     private final ServiceTypeRepository serviceTypeRepository;
     private final TechnicianRepository technicianRepository;
     private final ServiceBayRepository serviceBayRepository;
 
+    @Override
     @Transactional(readOnly = true)
     public AvailabilityResult check(Long dealershipId, Long serviceTypeId, OffsetDateTime requestedStart) {
         ServiceType serviceType = serviceTypeRepository.findById(serviceTypeId)

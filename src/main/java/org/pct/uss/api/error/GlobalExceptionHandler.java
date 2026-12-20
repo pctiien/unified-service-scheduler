@@ -2,8 +2,8 @@ package org.pct.uss.api.error;
 
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.pct.uss.application.exception.AppointmentConflictException;
-import org.pct.uss.application.exception.ResourceNotFoundException;
+import org.pct.uss.service.exception.AppointmentConflictException;
+import org.pct.uss.service.exception.ResourceNotFoundException;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
