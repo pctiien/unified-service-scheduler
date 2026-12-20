@@ -1,6 +1,6 @@
 # CONTEXT — current state and next work
 
-> **Snapshot:** 2026-12-20. Verify `git log --oneline -8` and open PRs before relying on this file.
+> **Snapshot:** 2026-12-21. Verify `git log --oneline -8` and open PRs before relying on this file.
 > This file is the fastest way to understand what exists and what is still missing.
 
 ## Status at a glance
@@ -13,10 +13,10 @@
 | `POST /api/v1/appointments` | Done |
 | `GET /api/v1/dealerships/{id}/availability` | Done — additional UX preview; not source of truth |
 | Service interfaces + implementations | Done |
-| Service unit tests (Mockito, repositories mocked) | Done — 18 tests |
+| Service unit tests (Mockito, repositories mocked) | Done — 34 tests |
 | Error envelope + Jakarta validation messages | Done |
 | OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
-| Idempotency behaviour | **Not yet** — `IdempotencyKey` entity/repository exist, no service/logic |
+| Idempotency behaviour | Done — optional `Idempotency-Key`; replay/mismatch/concurrent same-key |
 | `GET /appointments/{id}`, list, `DELETE` cancel | **Not yet** |
 | Custom metrics + structured JSON logs | **Not yet** (tracing IDs already active) |
 | Indexes aligned to access patterns (V4 migration) | Done — verified by `SchemaIndexIntegrationTest` |
@@ -24,19 +24,20 @@
 | Docker app image / video | **Not yet** |
 | AI context pack (`AGENTS.md` + `docs/context/`) | Added (PR #3 merged into the D2 branch) |
 
-At the snapshot, PR #2 (D2) has been merged into `main`; the AI context pack was also included. D3 is next. Never push/merge to `main`; the user merges PRs after review.
+At the snapshot, D2 and the service unit tests are merged into `main`; D3 idempotency is implemented. Remaining D3 work: read/list/cancel endpoints and observability. Never push/merge to `main`; the user merges PRs after review.
 
 ## What is already implemented
 
 - `POST /api/v1/appointments` — transactional booking with pessimistic row locks and locking-read overlap re-check.
+- Idempotency: optional `Idempotency-Key`; SHA-256 request hash; same key + same hash replays; different hash → `409`; key reserved/attached in the booking transaction; duplicate-key race handled by non-transactional orchestration + transactional writer.
 - `GET /api/v1/dealerships/{dealershipId}/availability` — additional read-only UX endpoint for listing available candidates; not required for booking correctness.
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
-- Service unit tests use Mockito and mock repository interfaces (`BookingServiceImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
+- Service unit tests use Mockito and mock repository interfaces (`BookingServiceImplTest`, `BookingTransactionServiceImplTest`, `IdempotencyServiceImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
-- Tests: **36 passing** at snapshot (8 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 18 service unit).
+- Tests: **58 passing** at snapshot (14 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 34 service unit).
 
 ## Additional UX endpoints
 
@@ -44,21 +45,16 @@ At the snapshot, PR #2 (D2) has been merged into `main`; the AI context pack was
 
 ## Next steps (planned)
 
-1. **D3 — idempotency**
-   - Add `IdempotencyService` interface in `service` + implementation in `service.impl`.
-   - Canonical request hash, replay same appointment for same key + hash, `409` for same key + different payload.
-   - Insert appointment + idempotency key in the same transaction; handle the same-key concurrent race.
-   - Add tests for replay, mismatch and concurrency.
-2. **D3 — remaining endpoints**
+1. **D3 — remaining endpoints**
    - `GET /api/v1/appointments/{id}`
    - `GET /api/v1/appointments?dealershipId=&from=&to=`
    - `DELETE /api/v1/appointments/{id}` (status `CANCELLED`; frees the interval)
    - Service methods + tests.
-3. **D3 — observability**
+2. **D3 — observability**
    - Custom counters/timers (booking outcomes, availability, replays) via `MeterRegistry`.
    - Structured JSON logging; include OTel `traceId`/`spanId` (already in MDC).
    - Keep OTLP export configurable/off for local demo.
-4. **D4 — deliverables**
+3. **D4 — deliverables**
    - README + `AI Collaboration Narrative` (required by the challenge).
    - Place the full design document at `docs/system-design.md` (current compact summary is `SYSTEM.md`).
    - Dockerfile / Compose app service if time permits; demo script; video.
@@ -70,9 +66,9 @@ At the snapshot, PR #2 (D2) has been merged into `main`; the AI context pack was
 
 ## Known gaps / hazards
 
-- Idempotency is **not enforced yet**: resending the same POST can create another booking attempt (subject to availability).
 - Read/list/cancel endpoints are not implemented, even though the API design mentions them.
-- `IdempotencyKey` entity + table exist; dropping them or renaming them requires a migration and docs update.
+- Idempotency uses client-assigned keys with native INSERT/UPDATE; changing the PK/constraints requires a migration and docs update.
+- A separate double-booking concurrency test (two different requests on the same interval) is still planned.
 - OTel trace/metrics/log export is disabled in the local profile because there is no collector.
 - Integration tests use Testcontainers MySQL 8; Docker must be running. Local `GRADLE_USER_HOME` may need to be set outside `~/.gradle` in sandboxes.
 - A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.

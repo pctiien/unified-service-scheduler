@@ -20,6 +20,17 @@ Request body:
 }
 ```
 
+Optional header:
+
+```http
+Idempotency-Key: 8f1c2a9e-6b7d-4e3a-9f0a-1c2d3e4f5a6b
+```
+
+- Same key + same payload replays the original appointment (`201`) and does not create another.
+- Same key + different payload → `409 APPOINTMENT_CONFLICT`.
+- Blank or over-64-character key → `400 VALIDATION_ERROR`.
+- Without the header, every POST is a new booking attempt.
+
 Success `201`:
 
 ```json
@@ -38,10 +49,9 @@ Success `201`:
 ```
 
 - Times in requests are ISO-8601 with offset; responses use UTC `Instant` strings.
-- `409` `APPOINTMENT_CONFLICT` when no qualified technician / bay is available or the re-check finds a conflict.
+- `409` `APPOINTMENT_CONFLICT` when no qualified technician / bay is available, the re-check finds a conflict, or an idempotency key is reused with a different payload.
 - `400` `VALIDATION_ERROR` for missing/invalid fields.
 - `404` `NOT_FOUND` for unknown vehicle/service type/dealership IDs.
-- Idempotency via `Idempotency-Key` is **planned (D3)**, not implemented yet.
 - `vehicleId` must reference an existing vehicle. Vehicle onboarding is a deferred post-MVP feature: the frontend will call an add-vehicle API and then this booking API; the booking request contract will not change.
 
 ### 2. Check availability (additional UX endpoint)
@@ -91,7 +101,7 @@ This is an **additional user-experience endpoint**: clients may use it to show/l
 | `GET` | `/api/v1/appointments?dealershipId=&from=&to=` | List by dealership/time window |
 | `DELETE` | `/api/v1/appointments/{id}` | Cancel (status `CANCELLED`) |
 
-Also planned: `Idempotency-Key` support on `POST`, plus read/cancel service methods and tests.
+Also planned: read/cancel service methods and tests.
 
 Authentication/authorization is out of scope for the challenge.
 

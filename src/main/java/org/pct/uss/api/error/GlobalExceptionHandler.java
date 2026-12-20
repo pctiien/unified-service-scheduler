@@ -3,6 +3,7 @@ package org.pct.uss.api.error;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.pct.uss.exception.AppointmentConflictException;
+import org.pct.uss.exception.RequestValidationException;
 import org.pct.uss.exception.ResourceNotFoundException;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,12 @@ public class GlobalExceptionHandler {
                 .toList();
         return ResponseEntity.badRequest().body(ApiError.of(
                 ApiErrorCode.VALIDATION_ERROR, "Request validation failed", traceId(), details));
+    }
+
+    @ExceptionHandler(RequestValidationException.class)
+    public ResponseEntity<ApiError> handleRequestValidation(RequestValidationException exception) {
+        return ResponseEntity.badRequest().body(
+                ApiError.of(ApiErrorCode.VALIDATION_ERROR, exception.getMessage(), traceId()));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
