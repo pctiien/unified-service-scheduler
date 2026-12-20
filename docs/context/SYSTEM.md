@@ -48,7 +48,7 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
 - **Repositories** (`repository`): Spring Data JPA; custom JPQL for availability and pessimistic locks.
 - **MySQL 8** is the system of record; InnoDB row locks provide the concurrency guarantee.
 - **Flyway** owns the schema and reference/demo seed.
-- **Observability**: Actuator health/prometheus, Micrometer, OpenTelemetry trace context.
+- **Observability**: Actuator health/prometheus, custom Micrometer metrics, ECS structured JSON logs, OpenTelemetry trace context.
 
 ## Booking flow (happy path)
 
@@ -103,6 +103,13 @@ The double-booking risk is handled by **one transaction** per booking:
 - Cancelled appointments free the interval by changing status to `CANCELLED`.
 - MySQL has no exclusion constraint; correctness rests on the transaction/lock code and is verified by integration/concurrency tests.
 - No `appointment_slots` table and no 15-minute grid; do not re-add them without reading `DECISIONS.md`.
+
+## Observability
+
+- **Metrics** (`MeterRegistry` via `AppointmentMetrics`): booking outcomes + duration, availability requests + duration, and idempotent replay count. Tags are low-cardinality (`outcome`, `available`). `/actuator/prometheus` exposes them.
+- **Structured logging**: console logs use Spring Boot ECS JSON format (`logging.structured.format.console=ecs`); OTel `traceId`/`spanId` are included from MDC. Key events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation.
+- **Tracing/export**: OpenTelemetry trace context is active; OTLP export is disabled locally because there is no collector.
+- **Health**: `/actuator/health` includes DB health; no customer PII or raw request bodies are logged.
 
 ## Time handling
 

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.domain.model.Appointment;
 import org.pct.uss.exception.AppointmentConflictException;
@@ -16,6 +17,7 @@ import org.pct.uss.service.dto.BookingResult;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AppointmentServiceImpl implements AppointmentService {
@@ -63,11 +65,13 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
             // DELETE is idempotent: a retry succeeds and leaves the stored status unchanged.
+            log.info("appointment_cancel_noop appointmentId={}", id);
             return;
         }
 
         // Only CONFIRMED appointments hold their interval. Changing the status makes the
         // overlap queries stop seeing this row, so the interval is immediately free.
         appointment.setStatus(AppointmentStatus.CANCELLED);
+        log.info("appointment_cancelled appointmentId={}", id);
     }
 }

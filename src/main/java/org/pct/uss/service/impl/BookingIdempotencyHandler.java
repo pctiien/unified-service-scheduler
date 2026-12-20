@@ -6,6 +6,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.pct.uss.metrics.AppointmentMetrics;
 import org.pct.uss.repository.IdempotencyKeyRepository;
 import org.pct.uss.service.BookingCoreService;
 import org.pct.uss.service.IdempotencyHandler;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
  * idempotency row. The generic service and the pure booking core know nothing about
  * each other.</p>
  */
+@Slf4j
 @Service("bookingIdempotencyHandler")
 @RequiredArgsConstructor
 public class BookingIdempotencyHandler implements IdempotencyHandler<BookingCommand, BookingResult> {
@@ -30,6 +33,7 @@ public class BookingIdempotencyHandler implements IdempotencyHandler<BookingComm
 
     private final BookingCoreService bookingCoreService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
+    private final AppointmentMetrics appointmentMetrics;
 
     @Override
     public String requestHash(BookingCommand request) {
@@ -66,6 +70,12 @@ public class BookingIdempotencyHandler implements IdempotencyHandler<BookingComm
         // This appointment link is what replay reads to rebuild the stored BookingResult.
         // It is updated in the same write transaction so a failure rolls back both sides.
         idempotencyKeyRepository.attachAppointment(command.idempotencyKey(), result.id());
+    }
+
+    @Override
+    public void onReplay(BookingCommand command) {
+        appointmentMetrics.recordIdempotentReplay();
+        log.info("idempotent_replay key={}", command.idempotencyKey());
     }
 
     @Override

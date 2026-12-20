@@ -6,9 +6,11 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.pct.uss.service.AvailabilityService;
 import org.pct.uss.service.dto.AvailabilityResult;
 import org.pct.uss.exception.ResourceNotFoundException;
+import org.pct.uss.metrics.AppointmentMetrics;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.domain.model.ServiceBay;
 import org.pct.uss.domain.model.ServiceType;
@@ -22,6 +24,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AvailabilityServiceImpl implements AvailabilityService {
@@ -30,10 +33,12 @@ public class AvailabilityServiceImpl implements AvailabilityService {
     private final ServiceTypeRepository serviceTypeRepository;
     private final TechnicianRepository technicianRepository;
     private final ServiceBayRepository serviceBayRepository;
+    private final AppointmentMetrics appointmentMetrics;
 
     @Override
     @Transactional(readOnly = true)
     public AvailabilityResult check(Long dealershipId, Long serviceTypeId, OffsetDateTime requestedStart) {
+        long startedAt = System.nanoTime();
         ServiceType serviceType = serviceTypeRepository.findById(serviceTypeId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Service type not found: " + serviceTypeId));
@@ -68,6 +73,9 @@ public class AvailabilityServiceImpl implements AvailabilityService {
                 .toList();
 
         boolean available = !technicianSummaries.isEmpty() && !baySummaries.isEmpty();
+        appointmentMetrics.recordAvailability(available, System.nanoTime() - startedAt);
+        log.info("availability_checked dealershipId={} serviceTypeId={} available={}",
+                dealershipId, serviceTypeId, available);
 
         return new AvailabilityResult(
                 available,

@@ -42,6 +42,14 @@ public interface IdempotencyHandler<C extends IdempotentCommand, R> {
     void attach(C command, R result);
 
     /**
+     * Called after the generic service has confirmed that the request is a replay and the
+     * payload hash matches. Handlers can use this hook for command-specific replay
+     * telemetry; it must not change the stored result. The default is a no-op.
+     */
+    default void onReplay(C command) {
+    }
+
+    /**
      * Executes the real business operation. It runs inside the idempotency write
      * transaction, so an inner transactional command handler joins that transaction.
      */

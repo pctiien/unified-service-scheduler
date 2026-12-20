@@ -88,6 +88,7 @@ class IdempotencyServiceImplTest {
 
         // then
         assertThat(result).isEqualTo("stored");
+        verify(handler).onReplay(command);
         verify(operationExecutor, never()).execute(command, HASH, handler);
     }
 
@@ -125,6 +126,7 @@ class IdempotencyServiceImplTest {
 
         // then
         assertThat(result).isEqualTo("winner");
+        verify(handler).onReplay(command);
         verify(operationExecutor, times(2)).find(command, handler);
     }
 

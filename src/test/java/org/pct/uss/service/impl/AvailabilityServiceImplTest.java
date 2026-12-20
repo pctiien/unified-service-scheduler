@@ -2,6 +2,8 @@ package org.pct.uss.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,6 +22,7 @@ import org.pct.uss.domain.model.ServiceBay;
 import org.pct.uss.domain.model.ServiceType;
 import org.pct.uss.domain.model.Technician;
 import org.pct.uss.exception.ResourceNotFoundException;
+import org.pct.uss.metrics.AppointmentMetrics;
 import org.pct.uss.repository.DealershipRepository;
 import org.pct.uss.repository.ServiceBayRepository;
 import org.pct.uss.repository.ServiceTypeRepository;
@@ -49,6 +52,9 @@ class AvailabilityServiceImplTest {
     @Mock
     private ServiceBayRepository serviceBayRepository;
 
+    @Mock
+    private AppointmentMetrics appointmentMetrics;
+
     @InjectMocks
     private AvailabilityServiceImpl service;
 
@@ -65,7 +71,8 @@ class AvailabilityServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Service type not found: 2");
-        verifyNoInteractions(dealershipRepository, technicianRepository, serviceBayRepository);
+        verifyNoInteractions(dealershipRepository, technicianRepository, serviceBayRepository,
+                appointmentMetrics);
     }
 
     @Test
@@ -82,7 +89,7 @@ class AvailabilityServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Dealership not found: 1");
-        verifyNoInteractions(technicianRepository, serviceBayRepository);
+        verifyNoInteractions(technicianRepository, serviceBayRepository, appointmentMetrics);
     }
 
     @Test
@@ -138,6 +145,7 @@ class AvailabilityServiceImplTest {
         assertThat(result.requiredDurationMinutes()).isEqualTo(90);
         assertThat(result.availableTechnicians()).isEmpty();
         assertThat(result.availableServiceBays()).isEmpty();
+        verify(appointmentMetrics).recordAvailability(eq(false), anyLong());
     }
 
     @Test
@@ -172,6 +180,7 @@ class AvailabilityServiceImplTest {
         verify(serviceBayRepository).findAvailableServiceBayIds(
                 DEALERSHIP_ID, AppointmentStatus.CONFIRMED,
                 START_UTC, END_UTC, Pageable.unpaged());
+        verify(appointmentMetrics).recordAvailability(eq(true), anyLong());
     }
 
     private void stubLookups() {
