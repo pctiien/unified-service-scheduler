@@ -1,7 +1,7 @@
 package org.pct.uss.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -27,7 +27,10 @@ class IdempotencyServiceImplTest {
 
     private static final String KEY = "key-1";
     private static final String HASH = "hash-1";
-    private static final TestCommand COMMAND = new TestCommand();
+    private static final TestCommand COMMAND = new TestCommand(KEY);
+    private static final TestCommand NO_KEY_COMMAND = new TestCommand(null);
+    private static final TestCommand BLANK_KEY_COMMAND = new TestCommand("   ");
+    private static final TestCommand OVERLONG_KEY_COMMAND = new TestCommand("a".repeat(65));
 
     @Mock
     private IdempotencyTransactionService transactionService;
@@ -39,119 +42,162 @@ class IdempotencyServiceImplTest {
     private IdempotencyServiceImpl service;
 
     @Test
-    void nullKeyDelegatesToTransactionServiceWithoutLookup() {
-        when(transactionService.execute(COMMAND, handler)).thenReturn("result");
+    void givenNullIdempotencyKey_whenExecute_thenDelegatesToTransactionWithoutLookup() {
+        // given
+        TestCommand command = NO_KEY_COMMAND;
+        when(transactionService.execute(command, handler)).thenReturn("result");
 
-        String result = service.execute(null, COMMAND, handler);
+        // when
+        String result = service.execute(command, handler);
 
+        // then
         assertThat(result).isEqualTo("result");
-        verify(transactionService).execute(COMMAND, handler);
+        verify(transactionService).execute(command, handler);
+        verify(transactionService, never()).find(command, handler);
         verifyNoInteractions(handler);
     }
 
     @Test
-    void newKeyLooksUpThenExecutesTransaction() {
-        when(handler.requestHash(COMMAND)).thenReturn(HASH);
-        when(transactionService.find(KEY, handler)).thenReturn(Optional.empty());
-        when(transactionService.execute(KEY, HASH, COMMAND, handler)).thenReturn("result");
+    void givenNewIdempotencyKey_whenExecute_thenLooksUpThenExecutesTransaction() {
+        // given
+        TestCommand command = COMMAND;
+        when(handler.requestHash(command)).thenReturn(HASH);
+        when(transactionService.find(command, handler)).thenReturn(Optional.empty());
+        when(transactionService.execute(command, HASH, handler)).thenReturn("result");
 
-        String result = service.execute(KEY, COMMAND, handler);
+        // when
+        String result = service.execute(command, handler);
 
+        // then
         assertThat(result).isEqualTo("result");
-        verify(handler).requestHash(COMMAND);
-        verify(transactionService).find(KEY, handler);
-        verify(transactionService).execute(KEY, HASH, COMMAND, handler);
+        verify(handler).requestHash(command);
+        verify(transactionService).find(command, handler);
+        verify(transactionService).execute(command, HASH, handler);
     }
 
     @Test
-    void existingKeyWithMatchingHashReplays() {
-        when(handler.requestHash(COMMAND)).thenReturn(HASH);
-        when(transactionService.find(KEY, handler))
+    void givenExistingKeyWithMatchingHash_whenExecute_thenReplaysStoredResult() {
+        // given
+        TestCommand command = COMMAND;
+        when(handler.requestHash(command)).thenReturn(HASH);
+        when(transactionService.find(command, handler))
                 .thenReturn(Optional.of(new IdempotencyLookup<>(HASH, "stored")));
 
-        String result = service.execute(KEY, COMMAND, handler);
+        // when
+        String result = service.execute(command, handler);
 
+        // then
         assertThat(result).isEqualTo("stored");
-        verify(transactionService, never()).execute(KEY, HASH, COMMAND, handler);
+        verify(transactionService, never()).execute(command, HASH, handler);
     }
 
     @Test
-    void existingKeyWithDifferentHashConflicts() {
-        when(handler.requestHash(COMMAND)).thenReturn(HASH);
-        when(transactionService.find(KEY, handler))
+    void givenExistingKeyWithDifferentHash_whenExecute_thenThrowsConflict() {
+        // given
+        TestCommand command = COMMAND;
+        when(handler.requestHash(command)).thenReturn(HASH);
+        when(transactionService.find(command, handler))
                 .thenReturn(Optional.of(new IdempotencyLookup<>("other", "stored")));
 
-        assertThatThrownBy(() -> service.execute(KEY, COMMAND, handler))
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(command, handler));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(IdempotencyConflictException.class)
                 .hasMessage("Idempotency key was already used with a different request payload");
-
-        verify(transactionService, never()).execute(KEY, HASH, COMMAND, handler);
+        verify(transactionService, never()).execute(command, HASH, handler);
     }
 
     @Test
-    void duplicateKeyReplaysTheStoredWinner() {
-        when(handler.requestHash(COMMAND)).thenReturn(HASH);
-        when(transactionService.find(KEY, handler))
+    void givenDuplicateKey_whenExecute_thenReplaysStoredWinner() {
+        // given
+        TestCommand command = COMMAND;
+        when(handler.requestHash(command)).thenReturn(HASH);
+        when(transactionService.find(command, handler))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new IdempotencyLookup<>(HASH, "winner")));
-        when(transactionService.execute(KEY, HASH, COMMAND, handler))
+        when(transactionService.execute(command, HASH, handler))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        String result = service.execute(KEY, COMMAND, handler);
+        // when
+        String result = service.execute(command, handler);
 
+        // then
         assertThat(result).isEqualTo("winner");
-        verify(transactionService, times(2)).find(KEY, handler);
+        verify(transactionService, times(2)).find(command, handler);
     }
 
     @Test
-    void duplicateKeyWithDifferentWinnerHashConflicts() {
-        when(handler.requestHash(COMMAND)).thenReturn(HASH);
-        when(transactionService.find(KEY, handler))
+    void givenDuplicateKeyWithDifferentWinnerHash_whenExecute_thenThrowsConflict() {
+        // given
+        TestCommand command = COMMAND;
+        when(handler.requestHash(command)).thenReturn(HASH);
+        when(transactionService.find(command, handler))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new IdempotencyLookup<>("other", "winner")));
-        when(transactionService.execute(KEY, HASH, COMMAND, handler))
+        when(transactionService.execute(command, HASH, handler))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        assertThatThrownBy(() -> service.execute(KEY, COMMAND, handler))
-                .isInstanceOf(IdempotencyConflictException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(command, handler));
 
-        verify(transactionService, times(2)).find(KEY, handler);
+        // then
+        assertThat(thrown).isInstanceOf(IdempotencyConflictException.class);
+        verify(transactionService, times(2)).find(command, handler);
     }
 
     @Test
-    void duplicateKeyWithoutStoredWinnerIsRethrown() {
-        when(handler.requestHash(COMMAND)).thenReturn(HASH);
-        when(transactionService.find(KEY, handler))
+    void givenDuplicateKeyWithoutStoredWinner_whenExecute_thenRethrowsDuplicateException() {
+        // given
+        TestCommand command = COMMAND;
+        when(handler.requestHash(command)).thenReturn(HASH);
+        when(transactionService.find(command, handler))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.empty());
-        when(transactionService.execute(KEY, HASH, COMMAND, handler))
+        when(transactionService.execute(command, HASH, handler))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        assertThatThrownBy(() -> service.execute(KEY, COMMAND, handler))
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(command, handler));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessage("duplicate");
-
-        verify(transactionService, times(2)).find(KEY, handler);
+        verify(transactionService, times(2)).find(command, handler);
     }
 
     @Test
-    void blankKeyIsRejected() {
-        assertThatThrownBy(() -> service.execute("   ", COMMAND, handler))
+    void givenBlankIdempotencyKey_whenExecute_thenThrowsValidationException() {
+        // given
+        TestCommand command = BLANK_KEY_COMMAND;
+
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(command, handler));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(RequestValidationException.class)
                 .hasMessage("Idempotency-Key must not be blank");
-
         verifyNoInteractions(transactionService, handler);
     }
 
     @Test
-    void overlongKeyIsRejected() {
-        assertThatThrownBy(() -> service.execute("a".repeat(65), COMMAND, handler))
+    void givenOverlongIdempotencyKey_whenExecute_thenThrowsValidationException() {
+        // given
+        TestCommand command = OVERLONG_KEY_COMMAND;
+
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(command, handler));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(RequestValidationException.class)
                 .hasMessage("Idempotency-Key must be at most 64 characters");
-
         verifyNoInteractions(transactionService, handler);
     }
 
-    private static final class TestCommand implements IdempotentCommand {
+    private record TestCommand(String idempotencyKey) implements IdempotentCommand {
     }
 }

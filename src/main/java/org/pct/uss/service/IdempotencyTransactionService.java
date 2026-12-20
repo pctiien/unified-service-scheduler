@@ -13,7 +13,7 @@ import org.pct.uss.service.dto.IdempotencyLookup;
 public interface IdempotencyTransactionService {
 
     <C extends IdempotentCommand, R> Optional<IdempotencyLookup<R>> find(
-            String idempotencyKey,
+            C command,
             IdempotencyHandler<C, R> handler
     );
 
@@ -23,9 +23,8 @@ public interface IdempotencyTransactionService {
     );
 
     <C extends IdempotentCommand, R> R execute(
-            String idempotencyKey,
+            C command,
             String requestHash,
-            C command,
             IdempotencyHandler<C, R> handler
     );
 }

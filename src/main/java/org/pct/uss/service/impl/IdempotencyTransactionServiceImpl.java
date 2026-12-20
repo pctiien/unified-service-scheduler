@@ -20,12 +20,12 @@ public class IdempotencyTransactionServiceImpl implements IdempotencyTransaction
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public <C extends IdempotentCommand, R> Optional<IdempotencyLookup<R>> find(
-            String idempotencyKey,
+            C command,
             IdempotencyHandler<C, R> handler
     ) {
         // Read in a fresh read-only transaction so stored lookups are not affected by
         // a caller transaction that may hold a stale snapshot.
-        return handler.find(idempotencyKey);
+        return handler.find(command);
     }
 
     @Override
@@ -40,17 +40,16 @@ public class IdempotencyTransactionServiceImpl implements IdempotencyTransaction
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public <C extends IdempotentCommand, R> R execute(
-            String idempotencyKey,
-            String requestHash,
             C command,
+            String requestHash,
             IdempotencyHandler<C, R> handler
     ) {
         // Order matters: reserve first so a concurrent same-key request blocks on the
         // primary key before either request reaches the business write. A failure in
         // perform/attach rolls back the reservation with the business transaction.
-        handler.reserve(idempotencyKey, requestHash);
+        handler.reserve(command, requestHash);
         R result = handler.perform(command);
-        handler.attach(idempotencyKey, result);
+        handler.attach(command, result);
         return result;
     }
 }

@@ -38,8 +38,9 @@ public class AppointmentController {
                 request.vehicleId(),
                 request.serviceTypeId(),
                 request.dealershipId(),
-                request.startTime()
-        ), idempotencyKey);
+                request.startTime(),
+                idempotencyKey
+        ));
         return AppointmentResponse.from(result);
     }
 }

@@ -13,7 +13,7 @@
 | `POST /api/v1/appointments` | Done |
 | `GET /api/v1/dealerships/{id}/availability` | Done — additional UX preview; not source of truth |
 | Service interfaces + implementations | Done |
-| Service unit tests (Mockito, repositories mocked) | Done — 39 tests |
+| Service unit tests (Mockito, repositories mocked) | Done — 43 tests |
 | Error envelope + Jakarta validation messages | Done |
 | OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
 | Idempotency behaviour | Done — optional `Idempotency-Key`; replay/mismatch/concurrent same-key |
@@ -32,12 +32,12 @@ At the snapshot, D2 and the service unit tests are merged into `main`; D3 idempo
 - Idempotency: optional `Idempotency-Key`; SHA-256 request hash; same key + same hash replays; different hash → `409`. Generic `IdempotencyService` orchestrates, `BookingIdempotencyHandler` is a separate Strategy, `IdempotencyTransactionService` owns `@Transactional(REQUIRES_NEW)` boundaries, and the pure booking core joins the write transaction.
 - `GET /api/v1/dealerships/{dealershipId}/availability` — additional read-only UX endpoint for listing available candidates; not required for booking correctness.
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
-- Service unit tests use Mockito and mock repository interfaces (`BookingIdempotencyServiceTest`, `BookingIdempotencyHandlerTest`, `BookingTransactionServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyTransactionServiceImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
+- Service unit tests use Mockito and mock repository interfaces (`BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyTransactionServiceImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
-- Tests: **63 passing** at snapshot (14 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 39 service unit).
+- Tests: **67 passing** at snapshot (14 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 43 service unit).
 
 ## Additional UX endpoints
 

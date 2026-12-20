@@ -1,7 +1,7 @@
 package org.pct.uss.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
@@ -42,7 +42,7 @@ import org.pct.uss.service.dto.BookingResult;
 import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
-class BookingTransactionServiceImplTest {
+class BookingCoreServiceImplTest {
 
     private static final Long VEHICLE_ID = 1L;
     private static final Long SERVICE_TYPE_ID = 2L;
@@ -75,10 +75,11 @@ class BookingTransactionServiceImplTest {
     private AppointmentRepository appointmentRepository;
 
     @InjectMocks
-    private BookingTransactionServiceImpl service;
+    private BookingCoreServiceImpl service;
 
     @Test
-    void booksAppointmentAndPersistsConfirmedRecord() {
+    void givenValidBooking_whenBook_thenPersistsConfirmedAppointment() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of(SERVICE_BAY_ID));
         stubSuccessfulLocksAndRechecks(TECHNICIAN_ID, SERVICE_BAY_ID);
@@ -88,8 +89,10 @@ class BookingTransactionServiceImplTest {
             return appointment;
         });
 
+        // when
         BookingResult result = service.book(bookingCommand());
 
+        // then
         assertThat(result).isEqualTo(new BookingResult(
                 99L, CUSTOMER_ID, VEHICLE_ID, DEALERSHIP_ID, SERVICE_TYPE_ID,
                 TECHNICIAN_ID, SERVICE_BAY_ID, START_UTC, END_UTC, AppointmentStatus.CONFIRMED));
@@ -120,116 +123,149 @@ class BookingTransactionServiceImplTest {
     }
 
     @Test
-    void throwsNotFoundWhenServiceTypeMissing() {
+    void givenMissingServiceType_whenBook_thenNotFound() {
+        // given
         when(serviceTypeRepository.findById(SERVICE_TYPE_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Service type not found: 2");
-
         verifyNoInteractions(vehicleRepository, dealershipRepository, technicianRepository,
                 serviceBayRepository, appointmentRepository);
     }
 
     @Test
-    void throwsNotFoundWhenVehicleMissing() {
+    void givenMissingVehicle_whenBook_thenNotFound() {
+        // given
         when(serviceTypeRepository.findById(SERVICE_TYPE_ID)).thenReturn(Optional.of(serviceType()));
         when(vehicleRepository.findById(VEHICLE_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Vehicle not found: 1");
-
         verifyNoInteractions(dealershipRepository, technicianRepository,
                 serviceBayRepository, appointmentRepository);
     }
 
     @Test
-    void throwsNotFoundWhenDealershipMissing() {
+    void givenMissingDealership_whenBook_thenNotFound() {
+        // given
         when(serviceTypeRepository.findById(SERVICE_TYPE_ID)).thenReturn(Optional.of(serviceType()));
         when(vehicleRepository.findById(VEHICLE_ID)).thenReturn(Optional.of(vehicle()));
         when(dealershipRepository.findById(DEALERSHIP_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Dealership not found: 1");
-
         verifyNoInteractions(technicianRepository, serviceBayRepository, appointmentRepository);
     }
 
     @Test
-    void throwsConflictWhenNoQualifiedTechnicianAvailable() {
+    void givenNoQualifiedTechnician_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(), List.of(SERVICE_BAY_ID));
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("No qualified technician or service bay is available for the requested interval");
-
         verify(technicianRepository, never()).findForUpdate(anyLong());
         verify(serviceBayRepository, never()).findForUpdate(anyLong());
         verifyNoInteractions(appointmentRepository);
     }
 
     @Test
-    void throwsConflictWhenNoServiceBayAvailable() {
+    void givenNoServiceBay_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("No qualified technician or service bay is available for the requested interval");
-
         verify(technicianRepository, never()).findForUpdate(anyLong());
         verify(serviceBayRepository, never()).findForUpdate(anyLong());
         verifyNoInteractions(appointmentRepository);
     }
 
     @Test
-    void throwsConflictWhenBothResourcesUnavailable() {
+    void givenNoResources_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(), List.of());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("No qualified technician or service bay is available for the requested interval");
-
         verify(technicianRepository, never()).findForUpdate(anyLong());
         verify(serviceBayRepository, never()).findForUpdate(anyLong());
         verifyNoInteractions(appointmentRepository);
     }
 
     @Test
-    void throwsConflictWhenSelectedTechnicianDisappearsAtLock() {
+    void givenSelectedTechnicianDisappears_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of(SERVICE_BAY_ID));
         when(technicianRepository.findForUpdate(TECHNICIAN_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("Selected technician is no longer available");
-
         verify(serviceBayRepository, never()).findForUpdate(anyLong());
         verifyNoInteractions(appointmentRepository);
     }
 
     @Test
-    void throwsConflictWhenSelectedServiceBayDisappearsAtLock() {
+    void givenSelectedServiceBayDisappears_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of(SERVICE_BAY_ID));
         when(technicianRepository.findForUpdate(TECHNICIAN_ID))
                 .thenReturn(Optional.of(technician()));
         when(serviceBayRepository.findForUpdate(SERVICE_BAY_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("Selected service bay is no longer available");
-
         verifyNoInteractions(appointmentRepository);
     }
 
     @Test
-    void throwsConflictWhenTechnicianOverlapRecheckFindsAppointment() {
+    void givenTechnicianOverlapAtRecheck_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of(SERVICE_BAY_ID));
         stubLocks(TECHNICIAN_ID, SERVICE_BAY_ID);
@@ -240,15 +276,19 @@ class BookingTransactionServiceImplTest {
                 SERVICE_BAY_ID, AppointmentStatus.CONFIRMED, START_UTC, END_UTC))
                 .thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("Technician or service bay is no longer available for the requested interval");
-
         verify(appointmentRepository, never()).save(any());
     }
 
     @Test
-    void throwsConflictWhenServiceBayOverlapRecheckFindsAppointment() {
+    void givenServiceBayOverlapAtRecheck_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of(SERVICE_BAY_ID));
         stubLocks(TECHNICIAN_ID, SERVICE_BAY_ID);
@@ -259,15 +299,19 @@ class BookingTransactionServiceImplTest {
                 SERVICE_BAY_ID, AppointmentStatus.CONFIRMED, START_UTC, END_UTC))
                 .thenReturn(List.of(new Appointment()));
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("Technician or service bay is no longer available for the requested interval");
-
         verify(appointmentRepository, never()).save(any());
     }
 
     @Test
-    void throwsConflictWhenBothOverlapRechecksFindAppointments() {
+    void givenBothOverlapsAtRecheck_whenBook_thenConflict() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(TECHNICIAN_ID), List.of(SERVICE_BAY_ID));
         stubLocks(TECHNICIAN_ID, SERVICE_BAY_ID);
@@ -278,15 +322,18 @@ class BookingTransactionServiceImplTest {
                 SERVICE_BAY_ID, AppointmentStatus.CONFIRMED, START_UTC, END_UTC))
                 .thenReturn(List.of(new Appointment()));
 
-        assertThatThrownBy(() -> service.book(bookingCommand()))
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(bookingCommand()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("Technician or service bay is no longer available for the requested interval");
-
         verify(appointmentRepository, never()).save(any());
     }
 
     private BookingCommand bookingCommand() {
-        return new BookingCommand(VEHICLE_ID, SERVICE_TYPE_ID, DEALERSHIP_ID, REQUESTED_START);
+        return new BookingCommand(VEHICLE_ID, SERVICE_TYPE_ID, DEALERSHIP_ID, REQUESTED_START, null);
     }
 
     private void stubLookups() {

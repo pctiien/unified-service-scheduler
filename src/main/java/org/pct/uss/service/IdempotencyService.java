@@ -11,7 +11,6 @@ package org.pct.uss.service;
 public interface IdempotencyService {
 
     <C extends IdempotentCommand, R> R execute(
-            String idempotencyKey,
             C command,
             IdempotencyHandler<C, R> handler
     );

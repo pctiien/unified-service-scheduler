@@ -28,10 +28,10 @@ public class IdempotencyServiceImpl implements IdempotencyService {
 
     @Override
     public <C extends IdempotentCommand, R> R execute(
-            String idempotencyKey,
             C command,
             IdempotencyHandler<C, R> handler
     ) {
+        String idempotencyKey = command.idempotencyKey();
         if (idempotencyKey == null) {
             return transactionService.execute(command, handler);
         }
@@ -39,18 +39,18 @@ public class IdempotencyServiceImpl implements IdempotencyService {
         validateIdempotencyKey(idempotencyKey);
         String requestHash = handler.requestHash(command);
 
-        Optional<IdempotencyLookup<R>> existing = transactionService.find(idempotencyKey, handler);
+        Optional<IdempotencyLookup<R>> existing = transactionService.find(command, handler);
         if (existing.isPresent()) {
             return replayOrConflict(existing.get(), requestHash);
         }
 
         try {
-            return transactionService.execute(idempotencyKey, requestHash, command, handler);
+            return transactionService.execute(command, requestHash, handler);
         } catch (DataIntegrityViolationException exception) {
             // The write transaction is already rolled back. Re-read the committed
             // winner in a fresh read transaction to distinguish replay from payload
             // mismatch; if no winner exists, this was some other constraint failure.
-            Optional<IdempotencyLookup<R>> winner = transactionService.find(idempotencyKey, handler);
+            Optional<IdempotencyLookup<R>> winner = transactionService.find(command, handler);
             if (winner.isPresent()) {
                 return replayOrConflict(winner.get(), requestHash);
             }

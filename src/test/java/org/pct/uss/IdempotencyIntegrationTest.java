@@ -153,7 +153,7 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
     @Test
     void duplicateKeyReservationIsRejectedByUniqueConstraint() {
         bookingService.book(new BookingCommand(
-                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00")), "duplicate-key");
+                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00"), "duplicate-key"));
 
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
         assertThatThrownBy(() -> transactionTemplate.execute(status -> {
@@ -165,7 +165,7 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
     @Test
     void concurrentSameKeyCreatesOnlyOneAppointment() throws Exception {
         BookingCommand command = new BookingCommand(
-                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00"));
+                1L, 2L, 1L, OffsetDateTime.parse("2026-12-21T10:20:00+07:00"), "concurrent-key");
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -173,12 +173,12 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
             Future<BookingResult> first = executor.submit(() -> {
                 ready.countDown();
                 assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
-                return bookingService.book(command, "concurrent-key");
+                return bookingService.book(command);
             });
             Future<BookingResult> second = executor.submit(() -> {
                 ready.countDown();
                 assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
-                return bookingService.book(command, "concurrent-key");
+                return bookingService.book(command);
             });
 
             assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();

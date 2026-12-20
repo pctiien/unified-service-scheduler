@@ -1,7 +1,7 @@
 package org.pct.uss.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,37 +53,51 @@ class AvailabilityServiceImplTest {
     private AvailabilityServiceImpl service;
 
     @Test
-    void throwsNotFoundWhenServiceTypeMissing() {
+    void givenMissingServiceType_whenCheckAvailability_thenNotFound() {
+        // given
         when(serviceTypeRepository.findById(SERVICE_TYPE_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START))
+        // when
+        Throwable thrown = catchThrowable(
+                () -> service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Service type not found: 2");
-
         verifyNoInteractions(dealershipRepository, technicianRepository, serviceBayRepository);
     }
 
     @Test
-    void throwsNotFoundWhenDealershipMissing() {
+    void givenMissingDealership_whenCheckAvailability_thenNotFound() {
+        // given
         when(serviceTypeRepository.findById(SERVICE_TYPE_ID)).thenReturn(Optional.of(serviceType()));
         when(dealershipRepository.existsById(DEALERSHIP_ID)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START))
+        // when
+        Throwable thrown = catchThrowable(
+                () -> service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Dealership not found: 1");
-
         verifyNoInteractions(technicianRepository, serviceBayRepository);
     }
 
     @Test
-    void returnsUnavailableWhenNoTechnicians() {
+    void givenNoTechnicians_whenCheckAvailability_thenUnavailable() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(), List.of(20L));
         when(serviceBayRepository.findAllById(List.of(20L)))
                 .thenReturn(List.of(serviceBay(20L, "Bay 20")));
 
-        AvailabilityResult result = service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
+        // when
+        AvailabilityResult result = service.check(
+                DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
 
+        // then
         assertThat(result.available()).isFalse();
         assertThat(result.availableTechnicians()).isEmpty();
         assertThat(result.availableServiceBays())
@@ -91,14 +105,18 @@ class AvailabilityServiceImplTest {
     }
 
     @Test
-    void returnsUnavailableWhenNoServiceBays() {
+    void givenNoServiceBays_whenCheckAvailability_thenUnavailable() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(10L), List.of());
         when(technicianRepository.findAllById(List.of(10L)))
                 .thenReturn(List.of(technician(10L, "Tech 10")));
 
-        AvailabilityResult result = service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
+        // when
+        AvailabilityResult result = service.check(
+                DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
 
+        // then
         assertThat(result.available()).isFalse();
         assertThat(result.availableTechnicians())
                 .containsExactly(new AvailabilityResult.TechnicianSummary(10L, "Tech 10"));
@@ -106,12 +124,16 @@ class AvailabilityServiceImplTest {
     }
 
     @Test
-    void returnsUnavailableWhenNeitherResourceExists() {
+    void givenNoResources_whenCheckAvailability_thenUnavailable() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(), List.of());
 
-        AvailabilityResult result = service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
+        // when
+        AvailabilityResult result = service.check(
+                DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
 
+        // then
         assertThat(result.available()).isFalse();
         assertThat(result.requiredDurationMinutes()).isEqualTo(90);
         assertThat(result.availableTechnicians()).isEmpty();
@@ -119,7 +141,8 @@ class AvailabilityServiceImplTest {
     }
 
     @Test
-    void returnsSortedCandidatesAndUsesUtcUnpagedQueries() {
+    void givenUnsortedCandidates_whenCheckAvailability_thenReturnsSortedUtcUnpagedResult() {
+        // given
         stubLookups();
         stubCandidateQueries(List.of(11L, 10L), List.of(21L, 20L));
         when(technicianRepository.findAllById(List.of(11L, 10L))).thenReturn(List.of(
@@ -129,8 +152,11 @@ class AvailabilityServiceImplTest {
                 serviceBay(21L, "Bay 21"),
                 serviceBay(20L, "Bay 20")));
 
-        AvailabilityResult result = service.check(DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
+        // when
+        AvailabilityResult result = service.check(
+                DEALERSHIP_ID, SERVICE_TYPE_ID, REQUESTED_START);
 
+        // then
         assertThat(result.available()).isTrue();
         assertThat(result.requiredDurationMinutes()).isEqualTo(90);
         assertThat(result.availableTechnicians()).containsExactly(

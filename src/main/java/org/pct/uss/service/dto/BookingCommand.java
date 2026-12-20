@@ -7,6 +7,7 @@ public record BookingCommand(
         Long vehicleId,
         Long serviceTypeId,
         Long dealershipId,
-        OffsetDateTime startTime
+        OffsetDateTime startTime,
+        String idempotencyKey
 ) implements IdempotentCommand {
 }

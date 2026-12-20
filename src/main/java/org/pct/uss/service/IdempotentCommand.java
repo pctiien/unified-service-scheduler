@@ -1,9 +1,13 @@
 package org.pct.uss.service;
 
 /**
- * Marker interface for commands that can be executed through the generic
- * idempotency service. Command-specific hashing and persistence live in an
- * {@link IdempotencyHandler} Strategy implementation.
+ * Contract for commands that can go through the generic idempotency flow.
+ *
+ * <p>The idempotency key is request metadata and belongs to the command, not to a
+ * separate service method parameter. Handlers derive stored-key operations from
+ * {@link #idempotencyKey()}; the payload hash must exclude this value.</p>
  */
 public interface IdempotentCommand {
+
+    String idempotencyKey();
 }

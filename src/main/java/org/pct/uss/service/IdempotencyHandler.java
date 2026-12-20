@@ -22,23 +22,24 @@ public interface IdempotencyHandler<C extends IdempotentCommand, R> {
     String requestHash(C command);
 
     /**
-     * Reads a previously committed idempotency record. The generic service compares the
-     * stored hash with the new request hash and decides replay versus conflict.
+     * Reads a previously committed idempotency record for the key carried by the command.
+     * The generic service compares the stored hash with the new request hash and decides
+     * replay versus conflict.
      */
-    Optional<IdempotencyLookup<R>> find(String idempotencyKey);
+    Optional<IdempotencyLookup<R>> find(C command);
 
     /**
-     * Persists a reservation for the key inside the write transaction. Must surface a
-     * duplicate-key failure when another request already owns the key; this is what
-     * serializes concurrent same-key requests.
+     * Persists a reservation for the command's key inside the write transaction. Must
+     * surface a duplicate-key failure when another request already owns the key; this is
+     * what serializes concurrent same-key requests.
      */
-    void reserve(String idempotencyKey, String requestHash);
+    void reserve(C command, String requestHash);
 
     /**
-     * Links the successful business result to the reserved key inside the same write
-     * transaction. A failure here rolls back both the result and the reservation.
+     * Links the successful business result to the command's reserved key inside the same
+     * write transaction. A failure here rolls back both the result and the reservation.
      */
-    void attach(String idempotencyKey, R result);
+    void attach(C command, R result);
 
     /**
      * Executes the real business operation. It runs inside the idempotency write

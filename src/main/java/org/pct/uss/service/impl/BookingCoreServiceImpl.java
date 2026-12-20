@@ -20,7 +20,7 @@ import org.pct.uss.repository.ServiceBayRepository;
 import org.pct.uss.repository.ServiceTypeRepository;
 import org.pct.uss.repository.TechnicianRepository;
 import org.pct.uss.repository.VehicleRepository;
-import org.pct.uss.service.BookingTransactionService;
+import org.pct.uss.service.BookingCoreService;
 import org.pct.uss.service.dto.BookingCommand;
 import org.pct.uss.service.dto.BookingResult;
 import org.springframework.data.domain.PageRequest;
@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-public class BookingTransactionServiceImpl implements BookingTransactionService {
+public class BookingCoreServiceImpl implements BookingCoreService {
 
     private final VehicleRepository vehicleRepository;
     private final ServiceTypeRepository serviceTypeRepository;
