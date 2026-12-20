@@ -11,7 +11,7 @@
 | Schema + reference/demo seed | Done |
 | Domain entities + repositories + availability/locking queries | Done |
 | `POST /api/v1/appointments` | Done |
-| `GET /api/v1/dealerships/{id}/availability` | Done |
+| `GET /api/v1/dealerships/{id}/availability` | Done — additional UX preview; not source of truth |
 | Service interfaces + implementations | Done |
 | Error envelope + Jakarta validation messages | Done |
 | OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
@@ -28,13 +28,17 @@ At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains
 ## What is already implemented
 
 - `POST /api/v1/appointments` — transactional booking with pessimistic row locks and locking-read overlap re-check.
-- `GET /api/v1/dealerships/{dealershipId}/availability` — read-only candidates.
+- `GET /api/v1/dealerships/{dealershipId}/availability` — additional read-only UX endpoint for listing available candidates; not required for booking correctness.
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
 - Tests: **18 passing** at snapshot (8 API integration, 2 seed, 1 schema/index, 1 context, 6 unit).
+
+## Additional UX endpoints
+
+- `GET /api/v1/dealerships/{dealershipId}/availability` is intentionally retained as an **additional user-experience endpoint** so a UI can list available technicians/service bays before the user submits. It is not part of the authoritative booking path; `POST /api/v1/appointments` remains the source of truth. Do not remove it solely because it is not required for correctness.
 
 ## Next steps (planned)
 
@@ -60,6 +64,7 @@ At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains
 ## Deferred backlog (post-MVP)
 
 - **Vehicle onboarding / add-vehicle feature** — separate API for a user to add their vehicle, then the frontend calls the existing booking API. Do **not** change the booking API contract. Deferred until the MVP is complete (see `DECISIONS.md` D-019).
+- **User-selected service bay/technician** — if the UI wants the user to click/select a specific bay (or technician) from the availability list, extend `BookingRequest` with optional resource IDs and validate/lock/re-check them server-side. Not in the MVP.
 
 ## Known gaps / hazards
 

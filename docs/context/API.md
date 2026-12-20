@@ -44,7 +44,7 @@ Success `201`:
 - Idempotency via `Idempotency-Key` is **planned (D3)**, not implemented yet.
 - `vehicleId` must reference an existing vehicle. Vehicle onboarding is a deferred post-MVP feature: the frontend will call an add-vehicle API and then this booking API; the booking request contract will not change.
 
-### 2. Check availability
+### 2. Check availability (additional UX endpoint)
 
 `GET /api/v1/dealerships/{dealershipId}/availability?serviceTypeId=2&startTime=2026-12-21T10:20:00%2B07:00`
 
@@ -64,7 +64,7 @@ Response `200`:
 }
 ```
 
-Read-only hint; it does not reserve. A concurrent booking may still win and cause `409` on POST.
+This is an **additional user-experience endpoint**: clients may use it to show/list available technicians and service bays before the user submits. It is a read-only hint; it does not reserve, and a concurrent booking may still win and cause `409` on POST. The booking transaction is the source of truth. User-selected `serviceBayId`/`technicianId` are not part of the booking request yet.
 
 ## Error envelope
 

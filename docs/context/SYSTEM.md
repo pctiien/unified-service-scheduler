@@ -67,13 +67,15 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
 
 Idempotency (`Idempotency-Key`) is designed but **not implemented yet** (D3). See `API.md`.
 
-## Availability flow
+## Availability flow (additional UX endpoint)
 
 `GET /api/v1/dealerships/{dealershipId}/availability?serviceTypeId=&startTime=`
 
 - Resolve service duration and interval.
 - Return active qualified technicians and active bays with no overlapping `CONFIRMED` appointment.
-- This is a **read-only hint**; it reserves nothing. The authoritative check is the transactional check during booking.
+- This is an **additional user-experience endpoint**: a UI may use it to list available bays/technicians before the user submits. It is **not required for booking correctness**.
+- It is a **read-only hint**; it reserves nothing. The authoritative check is the transactional check during booking, and a concurrent booking may still cause `409` on POST.
+- User selection of a specific bay/technician is not part of the current booking contract; that is a future feature.
 
 ## Concurrency and correctness
 

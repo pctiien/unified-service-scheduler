@@ -27,6 +27,7 @@
 | D-019 | Customers and vehicles are pre-registered master data for the MVP; booking requires an existing `vehicleId`. Vehicle onboarding is a **deferred post-MVP feature**: frontend calls an add-vehicle API, then the existing booking API; the booking API contract stays unchanged | Challenge focuses on resource-constrained scheduling; this explains `vehicleRepository.findById` in the booking path. A separate onboarding feature avoids mixing registration with scheduling |
 | D-020 | Candidate selection is read-only; booking pages the candidate query to 1 for each resource, then locks only the chosen technician/bay rows by PK and re-checks overlap. Do not use `SELECT ... LIMIT 1 FOR UPDATE` on the availability join/NOT EXISTS query | The availability query is shared with `AvailabilityService`; locking the join/subquery rows would widen the lock footprint and duplicate availability logic. Both resources follow the same two-phase pattern; the PK lock + locking-read re-check is the authoritative critical section |
 | D-021 | V4 index migration is access-pattern driven: `technicians`/`service_bays(dealership_id, active)`, appointments `(resource_id, status, start_time, end_time)`, vehicle/customer `(id, start_time, end_time)`; keep dealership range index; drop superseded narrow indexes | Availability/lock queries always filter status; active filters cover candidate selection; history is ordered by start_time. Verified by `SchemaIndexIntegrationTest` |
+| D-022 | Retain `GET /api/v1/dealerships/{id}/availability` as an **additional user-experience endpoint** (read-only preview), even though the booking transaction is the source of truth | UI may need to list available bays/technicians before submit; keeping the read-only endpoint is low cost. It does not guarantee success; a concurrent booking may still return 409. User-selected bay/technician is a separate future feature requiring a `BookingRequest` contract extension, not MVP |
 
 ## Rejected alternatives / approaches
 
@@ -44,6 +45,7 @@
 - **Service implementations without interfaces** — rejected; service interfaces + implementations are required here.
 - **Auto-creating customer/vehicle records inside the booking endpoint** — rejected; vehicle onboarding is planned as a separate post-MVP feature/API, keeping the booking API contract stable.
 - **Authentication in the challenge** — out of scope; future production concern.
+- **Removing the availability endpoint as "unnecessary"** — rejected for now; it is an additional UX preview and may be used to list available bays/technicians. Booking transaction remains authoritative.
 
 ## Boot 4 reminders
 
