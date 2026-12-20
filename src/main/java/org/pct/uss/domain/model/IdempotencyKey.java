@@ -30,6 +30,10 @@ public class IdempotencyKey {
     @Column(name = "request_hash", nullable = false, length = 64)
     private String requestHash;
 
+    /**
+     * Appointment created for this key. Replay reads this link to rebuild the stored
+     * BookingResult; the unique FK also enforces the one-to-one relation.
+     */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "appointment_id")
     private Appointment appointment;

@@ -22,7 +22,7 @@ A customer books a vehicle service at a dealership. Before confirming, the backe
 
 - **Stack:** Java 21, Spring Boot 4.2.1, Gradle 9.9.4 wrapper, MySQL 8, Flyway, Spring Data JPA, springdoc-openapi 3.3.0, OpenTelemetry.
 - **Runtime:** modular monolith; stateless HTTP app; MySQL is the system of record.
-- **Current stage (snapshot):** D2 booking/availability API is implemented; D3 (idempotency, read/cancel endpoints, metrics, structured JSON logs) is next. See `CONTEXT.md`.
+- **Current stage (snapshot):** D2 booking/availability API and D3 idempotency are implemented; remaining D3 work is read/list/cancel endpoints and observability. See `CONTEXT.md`.
 - **Authoritative schema:** Flyway migrations in `src/main/resources/db/migration/` — `V1__schema.sql` (base), `V2__seed_reference.sql`, `V3__seed_demo.sql`, `V4__access_pattern_indexes.sql`.
 - **Scope assumption:** customers and vehicles are pre-registered master data for the MVP; booking requires an existing `vehicleId`. Vehicle onboarding is a **deferred post-MVP feature**: the frontend will call an add-vehicle API and then the existing booking API. Do not change the booking API contract for it (see `DECISIONS.md` and `CONTEXT.md` backlog).
 
@@ -54,10 +54,10 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 | `src/main/java/org/pct/uss/api/controller` | REST controllers |
 | `src/main/java/org/pct/uss/api/dto` | Request/response DTOs |
 | `src/main/java/org/pct/uss/api/error` | Error envelope + `GlobalExceptionHandler` |
-| `src/main/java/org/pct/uss/service` | Service **interfaces** (`BookingService`, `AvailabilityService`) |
-| `src/main/java/org/pct/uss/service/impl` | Service implementations (`*ServiceImpl`); `@Service` + `@Transactional` live here |
-| `src/main/java/org/pct/uss/service/dto` | `BookingCommand`, `BookingResult`, `AvailabilityResult` |
-| `src/main/java/org/pct/uss/exception` | Custom exceptions (conflict, not found) |
+| `src/main/java/org/pct/uss/service` | Service interfaces (`BookingService`, `BookingCoreService`, `IdempotencyService`, `IdempotencyOperationExecutor`, `IdempotencyHandler`, `AvailabilityService`) + marker `IdempotentCommand` |
+| `src/main/java/org/pct/uss/service/impl` | Booking/idempotency implementations (`BookingServiceImpl`, `BookingIdempotencyHandler`, `BookingCoreServiceImpl`, `IdempotencyServiceImpl`, `IdempotencyOperationExecutorImpl`, `AvailabilityServiceImpl`); `@Service` + `@Transactional` live here |
+| `src/main/java/org/pct/uss/service/dto` | `BookingCommand` (implements `IdempotentCommand`), `BookingResult`, `AvailabilityResult`, `IdempotencyLookup<R>` |
+| `src/main/java/org/pct/uss/exception` | Custom exceptions (conflict, idempotency conflict, not found, request validation) |
 | `src/main/java/org/pct/uss/domain` | JPA entities, enum `AppointmentStatus`, `TimeInterval` rule |
 | `src/main/java/org/pct/uss/repository` | Spring Data JPA repositories + availability/locking queries |
 | `src/main/resources/db/migration` | Flyway schema and seed data |
@@ -67,7 +67,7 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 
 ## Critical invariants (do not break)
 
-- **Double-booking correctness:** `BookingServiceImpl` opens one transaction, finds candidates, locks the technician row then the service-bay row with `SELECT ... FOR UPDATE`, re-checks overlap using a **locking read**, and only then inserts the appointment. Lock order is fixed (technician → bay).
+- **Double-booking correctness:** `BookingCoreServiceImpl` runs one transaction, finds candidates, locks the technician row then the service-bay row with `SELECT ... FOR UPDATE`, re-checks overlap using a **locking read**, and only then inserts the appointment. Lock order is fixed (technician → bay); when called through idempotency it joins the `REQUIRES_NEW` write transaction.
 - **Overlap predicate:** half-open `[start, end)`; `a.start_time < :end AND a.end_time > :start`. Only `CONFIRMED` appointments count. Back-to-back bookings are allowed.
 - **Candidate selection is read-only:** the availability query is shared with `AvailabilityService`. Booking requests one candidate per resource (paged to 1) but the query stays read-only; only the chosen technician and service-bay rows are locked by PK, then the overlap is re-checked. Do not put `FOR UPDATE` on the join/`NOT EXISTS` candidate query; both resources use the same two-phase pattern (see `DECISIONS.md` D-020).
 - **Availability endpoint is an additional UX preview:** `GET /api/v1/dealerships/{id}/availability` is intentionally retained for UI listing of available bays/technicians. It reserves nothing and is not the source of truth; the booking transaction remains authoritative. Do not remove it solely because it is not required for correctness; user-selected resources are not yet part of `BookingRequest`.
@@ -79,6 +79,7 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 - **traceId:** generated server-side by OpenTelemetry tracing and placed in MDC. **Never** use a client `X-Request-Id` as `traceId`. OTLP export is disabled in the local/demo profile; tests assert a 32-hex trace id and that a client header is ignored.
 - **Modern code style:** use field defaults instead of `@PrePersist`/`@PreUpdate`; use explicit null checks instead of `Objects.requireNonNull`; use Java records for DTOs and `@RequiredArgsConstructor` constructor injection. Do not use `@Data`/`@EqualsAndHashCode` on JPA entities.
 - **Indexes are access-pattern driven:** V4 adds dealer/active indexes, status-aware resource overlap indexes, and vehicle/customer history indexes. Keep `SchemaIndexIntegrationTest` in sync with index changes.
+- **Idempotency:** optional `Idempotency-Key`; SHA-256 of normalized IDs + UTC instant. Generic `IdempotencyServiceImpl` is a non-transactional orchestrator; `IdempotencyOperationExecutorImpl` owns `@Transactional(REQUIRES_NEW)` read/write boundaries; `BookingIdempotencyHandler` is the separate Strategy; `BookingCoreServiceImpl` is pure booking core. Same key + hash replays; different hash → `409`. Do not add `@Transactional` to `IdempotencyServiceImpl`, make booking core idempotency-aware, or use JPA `save()` for the assigned-PK idempotency row.
 - **Do not change the concurrency/locking strategy** without updating `DECISIONS.md` and the concurrency tests.
 
 ## Working rules (git / collaboration)
@@ -93,7 +94,7 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 
 | Need | Read |
 |---|---|
-| Business rules / booking flow | [`SYSTEM.md`](docs/context/SYSTEM.md), then `BookingServiceImpl` / `AvailabilityServiceImpl` |
+| Business rules / booking flow | [`SYSTEM.md`](docs/context/SYSTEM.md), then `BookingServiceImpl` / `BookingIdempotencyHandler` / `BookingCoreServiceImpl` / `AvailabilityServiceImpl` |
 | Schema / constraints / seed IDs | [`DATA_MODEL.md`](docs/context/DATA_MODEL.md), then Flyway migrations only if changing schema |
 | Endpoints / payloads | [`API.md`](docs/context/API.md), controllers, or runtime `/v3/api-docs` |
 | Why something is the way it is | [`DECISIONS.md`](docs/context/DECISIONS.md) |

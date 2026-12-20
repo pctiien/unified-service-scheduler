@@ -19,7 +19,7 @@ Change schema in a new Flyway migration, then update this file (and, when presen
 | `technicians` | Qualified person; one appointment at a time |
 | `technician_qualifications` | Many-to-many technician ↔ service type |
 | `appointments` | Confirmed booking; source of truth for busy intervals |
-| `idempotency_keys` | Retry-safe booking result (logic planned D3) |
+| `idempotency_keys` | Retry-safe booking lookup; key reserved/attached in the booking transaction |
 
 ## Relationships
 
@@ -45,6 +45,7 @@ Change schema in a new Flyway migration, then update this file (and, when presen
 - `appointments` stores both `customer_id` and `vehicle_id` (controlled redundancy for direct booking history).
 - `end_time` is stored for fast overlap queries and the DB check.
 - Only `CONFIRMED` appointments count for availability; `CANCELLED` frees the interval; `COMPLETED` is history.
+- `idempotency_keys` has a client-assigned key; reservation uses native INSERT and attachment uses native UPDATE because JPA `save()` would take the merge path for an assigned PK.
 - `LocalDateTime` means UTC. **Do not set `hibernate.jdbc.time_zone`** with `LocalDateTime` (it shifts values by the JVM offset).
 - No `dealerships.timezone` field; it was removed because opening-hours/local-time logic is out of scope.
 
