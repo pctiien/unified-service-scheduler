@@ -4,13 +4,14 @@ import java.util.Optional;
 import org.pct.uss.service.dto.IdempotencyLookup;
 
 /**
- * Transactional boundary for idempotency operations.
+ * Executes the read/write operations used by the idempotency Template Method.
  *
- * <p>Kept separate from the non-transactional {@link IdempotencyService} orchestrator
- * so a duplicate-key failure can roll back a write attempt and be re-read without
- * poisoning a caller transaction.</p>
+ * <p>Kept as a separate Spring bean so the method-level {@code @Transactional}
+ * boundaries apply through the proxy. The separation lets {@link IdempotencyService}
+ * stay non-transactional and catch a duplicate-key failure after a write attempt has
+ * rolled back.</p>
  */
-public interface IdempotencyTransactionService {
+public interface IdempotencyOperationExecutor {
 
     <C extends IdempotentCommand, R> Optional<IdempotencyLookup<R>> find(
             C command,

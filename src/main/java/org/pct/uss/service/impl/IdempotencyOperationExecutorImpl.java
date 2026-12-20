@@ -2,7 +2,7 @@ package org.pct.uss.service.impl;
 
 import java.util.Optional;
 import org.pct.uss.service.IdempotencyHandler;
-import org.pct.uss.service.IdempotencyTransactionService;
+import org.pct.uss.service.IdempotencyOperationExecutor;
 import org.pct.uss.service.IdempotentCommand;
 import org.pct.uss.service.dto.IdempotencyLookup;
 import org.springframework.stereotype.Service;
@@ -10,12 +10,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Declarative transaction boundary for the idempotency algorithm. Each operation uses
- * {@code REQUIRES_NEW} so the write attempt can roll back and be re-read independently
- * of any caller transaction.
+ * Default operation executor for the idempotency Template Method. Each operation uses a
+ * separate Spring transaction (read-only for lookup, {@code REQUIRES_NEW} for writes)
+ * so the orchestrator can re-read the committed winner after a rollback.
  */
 @Service
-public class IdempotencyTransactionServiceImpl implements IdempotencyTransactionService {
+public class IdempotencyOperationExecutorImpl implements IdempotencyOperationExecutor {
 
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)

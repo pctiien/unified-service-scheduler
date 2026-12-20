@@ -7,7 +7,7 @@ import org.pct.uss.service.dto.IdempotencyLookup;
  * Command-specific Strategy for the generic idempotency flow.
  *
  * <p>The generic {@link IdempotencyService} owns validation and replay/mismatch
- * decisions; transaction boundaries live in {@link IdempotencyTransactionService}.
+ * decisions; read/write operations run through {@link IdempotencyOperationExecutor}.
  * Implementations provide only the details that differ by command type, such as how
  * to hash it, where its idempotency record lives, and how to execute the actual
  * business operation.</p>

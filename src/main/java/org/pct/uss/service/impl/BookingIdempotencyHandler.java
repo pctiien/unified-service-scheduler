@@ -71,7 +71,7 @@ public class BookingIdempotencyHandler implements IdempotencyHandler<BookingComm
     @Override
     public BookingResult perform(BookingCommand command) {
         // Pure booking core; its @Transactional method joins the idempotency write
-        // transaction started by IdempotencyTransactionService.
+        // transaction started by IdempotencyOperationExecutor.
         return bookingCoreService.book(command);
     }
 

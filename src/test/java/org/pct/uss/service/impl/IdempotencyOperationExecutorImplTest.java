@@ -17,7 +17,7 @@ import org.pct.uss.service.IdempotentCommand;
 import org.pct.uss.service.dto.IdempotencyLookup;
 
 @ExtendWith(MockitoExtension.class)
-class IdempotencyTransactionServiceImplTest {
+class IdempotencyOperationExecutorImplTest {
 
     private static final String KEY = "key-1";
     private static final String HASH = "hash-1";
@@ -27,8 +27,8 @@ class IdempotencyTransactionServiceImplTest {
     @Mock
     private IdempotencyHandler<TestCommand, String> handler;
 
-    private final IdempotencyTransactionServiceImpl service =
-            new IdempotencyTransactionServiceImpl();
+    private final IdempotencyOperationExecutorImpl service =
+            new IdempotencyOperationExecutorImpl();
 
     @Test
     void givenStoredLookup_whenFind_thenDelegatesToHandler() {

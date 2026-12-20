@@ -33,7 +33,7 @@ curl http://localhost:8080/v3/api-docs
 | `BookingIdempotencyHandlerTest` | 9 | Hash normalization/ignoring key, lookup mapping, native reserve/attach, perform delegation, null-key perform |
 | `BookingCoreServiceImplTest` | 12 | Pure booking core: happy path, UTC, lookups, conflicts, lock order, page limit |
 | `IdempotencyServiceImplTest` | 9 | Generic orchestration: null key, new key, replay, mismatch, duplicate-key recovery, validation |
-| `IdempotencyTransactionServiceImplTest` | 4 | Find/no-key/keyed transaction boundary delegation and operation order, null-key command |
+| `IdempotencyOperationExecutorImplTest` | 4 | Find/no-key/keyed transaction boundary delegation and operation order, null-key command |
 | `AvailabilityServiceImplTest` | 6 | Mockito unit tests: not-found lookups, unavailable combinations, sorted candidates, UTC/unpaged query arguments |
 
 ## Test infrastructure notes
@@ -47,8 +47,8 @@ curl http://localhost:8080/v3/api-docs
 - Direct JDBC fixture inserts use `yyyy-MM-dd HH:mm:ss` strings to avoid JDBC timezone conversion ambiguity.
 - The UTC regression test reads `start_time`/`end_time` back through `JdbcTemplate` and asserts literal UTC values.
 - `SchemaIndexIntegrationTest` reads `information_schema.statistics` to assert the V4 indexes and the removal of superseded ones.
-- `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyTransactionServiceImplTest`, and `AvailabilityServiceImplTest` are **Mockito unit tests**; repository interfaces are mocked. They verify orchestration/conflict handling, not JPQL execution. Repository query behavior remains covered by `SeedDataIntegrationTest` and the API integration tests.
-- `IdempotencyTransactionServiceImpl` uses declarative `@Transactional(REQUIRES_NEW)` boundaries; the unit test checks delegation order and the integration test exercises real transaction rollback/replay behavior.
+- `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, and `AvailabilityServiceImplTest` are **Mockito unit tests**; repository interfaces are mocked. They verify orchestration/conflict handling, not JPQL execution. Repository query behavior remains covered by `SeedDataIntegrationTest` and the API integration tests.
+- `IdempotencyOperationExecutorImpl` uses declarative `@Transactional(REQUIRES_NEW)` boundaries; the unit test checks delegation order and the integration test exercises real transaction rollback/replay behavior.
 - `IdempotencyIntegrationTest` uses the real MySQL container; the concurrent-same-key test calls `BookingService.book` from two threads and asserts one appointment / one key.
 - Unit tests follow Given-When-Then: method names use `given..._when..._then...` and bodies use explicit `// given`, `// when`, `// then` sections; exception tests capture with `catchThrowable`.
 
@@ -65,4 +65,4 @@ curl http://localhost:8080/v3/api-docs
 - Do not use `hibernate.jdbc.time_zone` with `LocalDateTime` again.
 - Do not treat mocked-repository service tests as proof of JPQL/locking behavior; repository query/lock semantics need integration tests.
 - Do not change idempotency reservation to `save()`/`saveAndFlush()`: `IdempotencyKey` has a client-assigned PK, so JPA would take the merge path; use the native INSERT/UPDATE reserved for this case.
-- Do not add `@Transactional` to `IdempotencyServiceImpl.execute` or annotate methods called bottom-up within the same bean: the outer orchestrator must stay non-transactional, and self-invocation bypasses Spring proxies. The transaction boundary belongs in `IdempotencyTransactionServiceImpl`.
+- Do not add `@Transactional` to `IdempotencyServiceImpl.execute` or annotate methods called bottom-up within the same bean: the outer orchestrator must stay non-transactional, and self-invocation bypasses Spring proxies. The transaction boundary belongs in `IdempotencyOperationExecutorImpl`.

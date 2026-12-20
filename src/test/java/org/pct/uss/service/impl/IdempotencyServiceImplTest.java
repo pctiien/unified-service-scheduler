@@ -17,7 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.pct.uss.exception.IdempotencyConflictException;
 import org.pct.uss.exception.RequestValidationException;
 import org.pct.uss.service.IdempotencyHandler;
-import org.pct.uss.service.IdempotencyTransactionService;
+import org.pct.uss.service.IdempotencyOperationExecutor;
 import org.pct.uss.service.IdempotentCommand;
 import org.pct.uss.service.dto.IdempotencyLookup;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,7 +33,7 @@ class IdempotencyServiceImplTest {
     private static final TestCommand OVERLONG_KEY_COMMAND = new TestCommand("a".repeat(65));
 
     @Mock
-    private IdempotencyTransactionService transactionService;
+    private IdempotencyOperationExecutor operationExecutor;
 
     @Mock
     private IdempotencyHandler<TestCommand, String> handler;
@@ -45,15 +45,15 @@ class IdempotencyServiceImplTest {
     void givenNullIdempotencyKey_whenExecute_thenDelegatesToTransactionWithoutLookup() {
         // given
         TestCommand command = NO_KEY_COMMAND;
-        when(transactionService.execute(command, handler)).thenReturn("result");
+        when(operationExecutor.execute(command, handler)).thenReturn("result");
 
         // when
         String result = service.execute(command, handler);
 
         // then
         assertThat(result).isEqualTo("result");
-        verify(transactionService).execute(command, handler);
-        verify(transactionService, never()).find(command, handler);
+        verify(operationExecutor).execute(command, handler);
+        verify(operationExecutor, never()).find(command, handler);
         verifyNoInteractions(handler);
     }
 
@@ -62,8 +62,8 @@ class IdempotencyServiceImplTest {
         // given
         TestCommand command = COMMAND;
         when(handler.requestHash(command)).thenReturn(HASH);
-        when(transactionService.find(command, handler)).thenReturn(Optional.empty());
-        when(transactionService.execute(command, HASH, handler)).thenReturn("result");
+        when(operationExecutor.find(command, handler)).thenReturn(Optional.empty());
+        when(operationExecutor.execute(command, HASH, handler)).thenReturn("result");
 
         // when
         String result = service.execute(command, handler);
@@ -71,8 +71,8 @@ class IdempotencyServiceImplTest {
         // then
         assertThat(result).isEqualTo("result");
         verify(handler).requestHash(command);
-        verify(transactionService).find(command, handler);
-        verify(transactionService).execute(command, HASH, handler);
+        verify(operationExecutor).find(command, handler);
+        verify(operationExecutor).execute(command, HASH, handler);
     }
 
     @Test
@@ -80,7 +80,7 @@ class IdempotencyServiceImplTest {
         // given
         TestCommand command = COMMAND;
         when(handler.requestHash(command)).thenReturn(HASH);
-        when(transactionService.find(command, handler))
+        when(operationExecutor.find(command, handler))
                 .thenReturn(Optional.of(new IdempotencyLookup<>(HASH, "stored")));
 
         // when
@@ -88,7 +88,7 @@ class IdempotencyServiceImplTest {
 
         // then
         assertThat(result).isEqualTo("stored");
-        verify(transactionService, never()).execute(command, HASH, handler);
+        verify(operationExecutor, never()).execute(command, HASH, handler);
     }
 
     @Test
@@ -96,7 +96,7 @@ class IdempotencyServiceImplTest {
         // given
         TestCommand command = COMMAND;
         when(handler.requestHash(command)).thenReturn(HASH);
-        when(transactionService.find(command, handler))
+        when(operationExecutor.find(command, handler))
                 .thenReturn(Optional.of(new IdempotencyLookup<>("other", "stored")));
 
         // when
@@ -106,7 +106,7 @@ class IdempotencyServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(IdempotencyConflictException.class)
                 .hasMessage("Idempotency key was already used with a different request payload");
-        verify(transactionService, never()).execute(command, HASH, handler);
+        verify(operationExecutor, never()).execute(command, HASH, handler);
     }
 
     @Test
@@ -114,10 +114,10 @@ class IdempotencyServiceImplTest {
         // given
         TestCommand command = COMMAND;
         when(handler.requestHash(command)).thenReturn(HASH);
-        when(transactionService.find(command, handler))
+        when(operationExecutor.find(command, handler))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new IdempotencyLookup<>(HASH, "winner")));
-        when(transactionService.execute(command, HASH, handler))
+        when(operationExecutor.execute(command, HASH, handler))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
 
         // when
@@ -125,7 +125,7 @@ class IdempotencyServiceImplTest {
 
         // then
         assertThat(result).isEqualTo("winner");
-        verify(transactionService, times(2)).find(command, handler);
+        verify(operationExecutor, times(2)).find(command, handler);
     }
 
     @Test
@@ -133,10 +133,10 @@ class IdempotencyServiceImplTest {
         // given
         TestCommand command = COMMAND;
         when(handler.requestHash(command)).thenReturn(HASH);
-        when(transactionService.find(command, handler))
+        when(operationExecutor.find(command, handler))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new IdempotencyLookup<>("other", "winner")));
-        when(transactionService.execute(command, HASH, handler))
+        when(operationExecutor.execute(command, HASH, handler))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
 
         // when
@@ -144,7 +144,7 @@ class IdempotencyServiceImplTest {
 
         // then
         assertThat(thrown).isInstanceOf(IdempotencyConflictException.class);
-        verify(transactionService, times(2)).find(command, handler);
+        verify(operationExecutor, times(2)).find(command, handler);
     }
 
     @Test
@@ -152,10 +152,10 @@ class IdempotencyServiceImplTest {
         // given
         TestCommand command = COMMAND;
         when(handler.requestHash(command)).thenReturn(HASH);
-        when(transactionService.find(command, handler))
+        when(operationExecutor.find(command, handler))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.empty());
-        when(transactionService.execute(command, HASH, handler))
+        when(operationExecutor.execute(command, HASH, handler))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
 
         // when
@@ -165,7 +165,7 @@ class IdempotencyServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessage("duplicate");
-        verify(transactionService, times(2)).find(command, handler);
+        verify(operationExecutor, times(2)).find(command, handler);
     }
 
     @Test
@@ -180,7 +180,7 @@ class IdempotencyServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(RequestValidationException.class)
                 .hasMessage("Idempotency-Key must not be blank");
-        verifyNoInteractions(transactionService, handler);
+        verifyNoInteractions(operationExecutor, handler);
     }
 
     @Test
@@ -195,7 +195,7 @@ class IdempotencyServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(RequestValidationException.class)
                 .hasMessage("Idempotency-Key must be at most 64 characters");
-        verifyNoInteractions(transactionService, handler);
+        verifyNoInteractions(operationExecutor, handler);
     }
 
     private record TestCommand(String idempotencyKey) implements IdempotentCommand {

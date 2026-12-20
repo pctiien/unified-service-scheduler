@@ -29,10 +29,10 @@ At the snapshot, D2 and the service unit tests are merged into `main`; D3 idempo
 ## What is already implemented
 
 - `POST /api/v1/appointments` — transactional booking with pessimistic row locks and locking-read overlap re-check.
-- Idempotency: optional `Idempotency-Key`; SHA-256 request hash; same key + same hash replays; different hash → `409`. Generic `IdempotencyService` orchestrates, `BookingIdempotencyHandler` is a separate Strategy, `IdempotencyTransactionService` owns `@Transactional(REQUIRES_NEW)` boundaries, and the pure booking core joins the write transaction.
+- Idempotency: optional `Idempotency-Key`; SHA-256 request hash; same key + same hash replays; different hash → `409`. Generic `IdempotencyService` orchestrates, `BookingIdempotencyHandler` is a separate Strategy, `IdempotencyOperationExecutor` owns `@Transactional(REQUIRES_NEW)` boundaries, and the pure booking core joins the write transaction.
 - `GET /api/v1/dealerships/{dealershipId}/availability` — additional read-only UX endpoint for listing available candidates; not required for booking correctness.
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
-- Service unit tests use Mockito and mock repository interfaces (`BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyTransactionServiceImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
+- Service unit tests use Mockito and mock repository interfaces (`BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
