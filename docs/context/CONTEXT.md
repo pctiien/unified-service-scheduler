@@ -13,6 +13,7 @@
 | `POST /api/v1/appointments` | Done |
 | `GET /api/v1/dealerships/{id}/availability` | Done — additional UX preview; not source of truth |
 | Service interfaces + implementations | Done |
+| Service unit tests (Mockito, repositories mocked) | Done — 18 tests |
 | Error envelope + Jakarta validation messages | Done |
 | OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
 | Idempotency behaviour | **Not yet** — `IdempotencyKey` entity/repository exist, no service/logic |
@@ -23,18 +24,19 @@
 | Docker app image / video | **Not yet** |
 | AI context pack (`AGENTS.md` + `docs/context/`) | Added (PR #3 merged into the D2 branch) |
 
-At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains the D1 foundation plus the first refactor commit (PR #1 merged); the AI context pack (PR #3) was merged into the D2 branch. Never push/merge to `main`; the user merges PRs after review.
+At the snapshot, PR #2 (D2) has been merged into `main`; the AI context pack was also included. D3 is next. Never push/merge to `main`; the user merges PRs after review.
 
 ## What is already implemented
 
 - `POST /api/v1/appointments` — transactional booking with pessimistic row locks and locking-read overlap re-check.
 - `GET /api/v1/dealerships/{dealershipId}/availability` — additional read-only UX endpoint for listing available candidates; not required for booking correctness.
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
+- Service unit tests use Mockito and mock repository interfaces (`BookingServiceImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
-- Tests: **18 passing** at snapshot (8 API integration, 2 seed, 1 schema/index, 1 context, 6 unit).
+- Tests: **36 passing** at snapshot (8 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 18 service unit).
 
 ## Additional UX endpoints
 
