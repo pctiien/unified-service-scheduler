@@ -1,0 +1,8 @@
+---
+description: Project AI context entry point
+alwaysApply: true
+---
+
+Read `AGENTS.md` at the repository root first, then follow its reading order under `docs/context/`.
+
+Open source files only for the area you are changing; do not maintain a second copy of architecture or state information in this rule.

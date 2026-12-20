@@ -1,0 +1,95 @@
+# API — implemented and planned
+
+Base URL locally: `http://localhost:8080`  
+Interactive contract: `/v3/api-docs` and `/swagger-ui/index.html` (springdoc-openapi).
+
+## Implemented now
+
+### 1. Create appointment
+
+`POST /api/v1/appointments`
+
+Request body:
+
+```json
+{
+  "vehicleId": 1,
+  "serviceTypeId": 2,
+  "dealershipId": 1,
+  "startTime": "2026-12-21T10:20:00+07:00"
+}
+```
+
+Success `201`:
+
+```json
+{
+  "id": 1,
+  "customerId": 1,
+  "vehicleId": 1,
+  "dealershipId": 1,
+  "serviceTypeId": 2,
+  "technicianId": 1,
+  "serviceBayId": 1,
+  "startTime": "2026-12-21T03:20:00Z",
+  "endTime": "2026-12-21T04:50:00Z",
+  "status": "CONFIRMED"
+}
+```
+
+- Times in requests are ISO-8601 with offset; responses use UTC `Instant` strings.
+- `409` `APPOINTMENT_CONFLICT` when no qualified technician / bay is available or the re-check finds a conflict.
+- `400` `VALIDATION_ERROR` for missing/invalid fields.
+- `404` `NOT_FOUND` for unknown vehicle/service type/dealership IDs.
+- Idempotency via `Idempotency-Key` is **planned (D3)**, not implemented yet.
+
+### 2. Check availability
+
+`GET /api/v1/dealerships/{dealershipId}/availability?serviceTypeId=2&startTime=2026-12-21T10:20:00%2B07:00`
+
+Response `200`:
+
+```json
+{
+  "available": true,
+  "requiredDurationMinutes": 90,
+  "availableTechnicians": [
+    { "id": 1, "fullName": "Nguyen Van Binh" }
+  ],
+  "availableServiceBays": [
+    { "id": 1, "name": "Bay 1" },
+    { "id": 2, "name": "Bay 2" }
+  ]
+}
+```
+
+Read-only hint; it does not reserve. A concurrent booking may still win and cause `409` on POST.
+
+## Error envelope
+
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Request validation failed",
+  "traceId": "6f7d8c9a1b2c3d4e5f6a7b8c9d0e1f20",
+  "details": [
+    "vehicleId: must not be null"
+  ]
+}
+```
+
+- `details` is a list of `"field: message"` strings from Jakarta Bean Validation.
+- `traceId` is the OpenTelemetry trace id (32 hex chars) generated server-side.
+- No client `X-Request-Id` is used as a trace id.
+
+## Planned endpoints (not yet implemented)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/appointments/{id}` | Read a booked appointment |
+| `GET` | `/api/v1/appointments?dealershipId=&from=&to=` | List by dealership/time window |
+| `DELETE` | `/api/v1/appointments/{id}` | Cancel (status `CANCELLED`) |
+
+Also planned: `Idempotency-Key` support on `POST`, plus read/cancel service methods and tests.
+
+Authentication/authorization is out of scope for the challenge.

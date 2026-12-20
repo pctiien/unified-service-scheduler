@@ -1,0 +1,69 @@
+# CONTEXT — current state and next work
+
+> **Snapshot:** 2026-12-20. Verify `git log --oneline -8` and open PRs before relying on this file.
+> This file is the fastest way to understand what exists and what is still missing.
+
+## Status at a glance
+
+| Area | Status |
+|---|---|
+| Gradle / Spring Boot / MySQL / Flyway wiring | Done |
+| Schema + reference/demo seed | Done |
+| Domain entities + repositories + availability/locking queries | Done |
+| `POST /api/v1/appointments` | Done |
+| `GET /api/v1/dealerships/{id}/availability` | Done |
+| Service interfaces + implementations | Done |
+| Error envelope + Jakarta validation messages | Done |
+| OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
+| Idempotency behaviour | **Not yet** — `IdempotencyKey` entity/repository exist, no service/logic |
+| `GET /appointments/{id}`, list, `DELETE` cancel | **Not yet** |
+| Custom metrics + structured JSON logs | **Not yet** (tracing IDs already active) |
+| README + full design doc in repo + AI narrative | **Not yet** (D4) |
+| Docker app image / video | **Not yet** |
+
+At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains the D1 foundation plus the first refactor commit (PR #1 merged). Never push/merge to `main`; the user merges PRs after review.
+
+## What is already implemented
+
+- `POST /api/v1/appointments` — transactional booking with pessimistic row locks and locking-read overlap re-check.
+- `GET /api/v1/dealerships/{dealershipId}/availability` — read-only candidates.
+- Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
+- Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
+- `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
+- Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
+- Tests: **17 passing** at snapshot (8 API integration, 2 seed, 1 context, 6 unit).
+
+## Next steps (planned)
+
+1. **D3 — idempotency**
+   - Add `IdempotencyService` interface in `service` + implementation in `service.impl`.
+   - Canonical request hash, replay same appointment for same key + hash, `409` for same key + different payload.
+   - Insert appointment + idempotency key in the same transaction; handle the same-key concurrent race.
+   - Add tests for replay, mismatch and concurrency.
+2. **D3 — remaining endpoints**
+   - `GET /api/v1/appointments/{id}`
+   - `GET /api/v1/appointments?dealershipId=&from=&to=`
+   - `DELETE /api/v1/appointments/{id}` (status `CANCELLED`; frees the interval)
+   - Service methods + tests.
+3. **D3 — observability**
+   - Custom counters/timers (booking outcomes, availability, replays) via `MeterRegistry`.
+   - Structured JSON logging; include OTel `traceId`/`spanId` (already in MDC).
+   - Keep OTLP export configurable/off for local demo.
+4. **D4 — deliverables**
+   - README + `AI Collaboration Narrative` (required by the challenge).
+   - Place the full design document at `docs/system-design.md` (current compact summary is `SYSTEM.md`).
+   - Dockerfile / Compose app service if time permits; demo script; video.
+
+## Known gaps / hazards
+
+- Idempotency is **not enforced yet**: resending the same POST can create another booking attempt (subject to availability).
+- Read/list/cancel endpoints are not implemented, even though the API design mentions them.
+- `IdempotencyKey` entity + table exist; dropping them or renaming them requires a migration and docs update.
+- OTel trace/metrics/log export is disabled in the local profile because there is no collector.
+- Integration tests use Testcontainers MySQL 8; Docker must be running. Local `GRADLE_USER_HOME` may need to be set outside `~/.gradle` in sandboxes.
+- A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.
+- `docs/system-design.md` is not in the repo yet; see `SYSTEM.md` for the compact design summary.
+
+## Do not re-open without new evidence
+
+See `DECISIONS.md`. Important ones: no `appointment_slots`, no Redis as correctness source, no client-supplied `traceId`, no `hibernate.jdbc.time_zone` with `LocalDateTime`, service interface + impl pattern, no custom `FieldViolation` DTO.
