@@ -19,16 +19,18 @@ curl http://localhost:8080/v3/api-docs
 - Tests use **Testcontainers MySQL 8**; Docker must be running. MySQL Compose and Testcontainers are separate.
 - Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
 
-## Current tests (snapshot: 67 total, 0 failures)
+## Current tests (snapshot: 82 total, 0 failures)
 
 | Test class | Count | What it covers |
 |---|---:|---|
+| `AppointmentApiIntegrationTest` | 7 | GET by id, 404, list overlap/order/status, invalid window, cancel frees interval and is idempotent, unknown cancel, completed cancel |
 | `BookingApiIntegrationTest` | 8 | POST happy path + UTC DB regression, back-to-back, overlapping → 409, all bays busy → 409, validation → 400, unknown vehicle → 404, availability response, server-generated traceId |
 | `IdempotencyIntegrationTest` | 6 | Replay, payload mismatch, invalid key, failed-booking rollback/retry, duplicate PK, concurrent same-key |
 | `SeedDataIntegrationTest` | 2 | Seed reference counts; availability queries respect qualifications and dealership scope |
 | `SchemaIndexIntegrationTest` | 1 | V4 index migration matches access patterns; superseded indexes are gone |
 | `UssApplicationTests` | 1 | Spring context loads |
 | `TimeIntervalTest` | 6 | Half-open overlap, back-to-back, arbitrary minutes, invalid intervals |
+| `AppointmentServiceImplTest` | 8 | Read, 404, list UTC window mapping, invalid window, confirmed/cancelled idempotent cancel, completed conflict, missing cancel |
 | `BookingServiceImplTest` | 3 | Outer service delegates to generic idempotency with handler, supports null key, translates conflict |
 | `BookingIdempotencyHandlerTest` | 9 | Hash normalization/ignoring key, lookup mapping, native reserve/attach, perform delegation, null-key perform |
 | `BookingCoreServiceImplTest` | 12 | Pure booking core: happy path, UTC, lookups, conflicts, lock order, page limit |
@@ -42,12 +44,12 @@ curl http://localhost:8080/v3/api-docs
   - package/class: `org.testcontainers.mysql.MySQLContainer` (Testcontainers 2.x class is **not generic**, unlike 1.x);
   - the JUnit `@Testcontainers`/`@Container` per-class lifecycle was deliberately removed: with several Spring contexts, per-class container start/stop caused intermittent stale-port connection failures. The container lives for the test JVM and Ryuk cleans it up;
   - tests share the same DB; integration tests clean `idempotency_keys` then `appointments` before/after as needed.
-- `BookingApiIntegrationTest` and `IdempotencyIntegrationTest` clean `idempotency_keys` then `appointments` before and after each test; they use the reference/demo seed for IDs.
+- `AppointmentApiIntegrationTest`, `BookingApiIntegrationTest`, and `IdempotencyIntegrationTest` clean `idempotency_keys` then `appointments` before and after each test; they use the reference/demo seed for IDs.
 - `@AutoConfigureMockMvc` is from `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc` in Boot 4.
 - Direct JDBC fixture inserts use `yyyy-MM-dd HH:mm:ss` strings to avoid JDBC timezone conversion ambiguity.
 - The UTC regression test reads `start_time`/`end_time` back through `JdbcTemplate` and asserts literal UTC values.
 - `SchemaIndexIntegrationTest` reads `information_schema.statistics` to assert the V4 indexes and the removal of superseded ones.
-- `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, and `AvailabilityServiceImplTest` are **Mockito unit tests**; repository interfaces are mocked. They verify orchestration/conflict handling, not JPQL execution. Repository query behavior remains covered by `SeedDataIntegrationTest` and the API integration tests.
+- `AppointmentServiceImplTest`, `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, and `AvailabilityServiceImplTest` are **Mockito unit tests**; repository interfaces are mocked. They verify orchestration/conflict handling, not JPQL execution. Repository query behavior remains covered by `SeedDataIntegrationTest` and the API integration tests.
 - `IdempotencyOperationExecutorImpl` uses declarative `@Transactional(REQUIRES_NEW)` boundaries; the unit test checks delegation order and the integration test exercises real transaction rollback/replay behavior.
 - `IdempotencyIntegrationTest` uses the real MySQL container; the concurrent-same-key test calls `BookingService.book` from two threads and asserts one appointment / one key.
 - Unit tests follow Given-When-Then: method names use `given..._when..._then...` and bodies use explicit `// given`, `// when`, `// then` sections; exception tests capture with `catchThrowable`.
@@ -55,7 +57,6 @@ curl http://localhost:8080/v3/api-docs
 ## Still planned
 
 - A true multi-threaded **concurrency test** (many simultaneous bookings for the same interval; exactly one success) — scheduled for D3.
-- Read/list/cancel endpoint tests — D3.
 - Metrics/structured-log assertions (if added) — D3.
 
 ## Do not
