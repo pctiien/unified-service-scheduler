@@ -1,0 +1,13 @@
+package org.pct.uss;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class UssApplicationTests {
+
+    @Test
+    void contextLoads() {
+    }
+
+}
