@@ -32,6 +32,8 @@
 | D-024 | Idempotency reservation uses native `INSERT`/`UPDATE` in `IdempotencyKeyRepository`, called by `BookingIdempotencyHandler` | `IdempotencyKey` has a client-assigned primary key; JPA `save()` would treat the new row as detached and use merge, silently updating an existing key instead of surfacing the unique conflict |
 | D-025 | Idempotency design uses marker `IdempotentCommand`, Strategy `IdempotencyHandler` (implemented by `BookingIdempotencyHandler`), and Template Method-style orchestration in `IdempotencyServiceImpl` | The generic service owns validation, hash comparison, replay/mismatch, and duplicate handling; the booking handler owns booking hash/storage/result mapping. Booking core and generic idempotency are independently testable |
 
+| D-026 | Appointment read/list/cancel: list uses the half-open overlap window `[from, to)`, start-time ordering, all statuses, and no pagination; `DELETE` is idempotent for `CONFIRMED`/`CANCELLED` and rejects `COMPLETED` with `409` | The list semantics match the half-open interval rule used for availability/booking; status-based cancellation keeps the row for history and immediately frees the interval because overlap queries filter `CONFIRMED`. Idempotent cancel makes client retries safe |
+
 ## Rejected alternatives / approaches
 
 - **`appointment_slots` bucket table** — fixed 15-minute grid, write amplification, extra code; not compatible with arbitrary start minutes.

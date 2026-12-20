@@ -76,6 +76,34 @@ Response `200`:
 
 This is an **additional user-experience endpoint**: clients may use it to show/list available technicians and service bays before the user submits. It is a read-only hint; it does not reserve, and a concurrent booking may still win and cause `409` on POST. The booking transaction is the source of truth. User-selected `serviceBayId`/`technicianId` are not part of the booking request yet.
 
+### 3. Read an appointment
+
+`GET /api/v1/appointments/{id}`
+
+- Success `200`: same representation as the booking response.
+- Unknown id → `404 NOT_FOUND`.
+
+### 4. List appointments
+
+`GET /api/v1/appointments?dealershipId=1&from=2026-12-21T11:00:00%2B07:00&to=2026-12-21T12:30:00%2B07:00`
+
+- All three params are required.
+- `from` / `to` are ISO-8601 with offset; the service converts them to UTC for storage/querying.
+- The window is half-open `[from, to)`; an appointment is returned if it overlaps the window.
+- Results are ordered by `startTime`, then id, and include all statuses.
+- Invalid window (`from >= to`) → `400 VALIDATION_ERROR`.
+- Unknown dealership simply returns an empty list.
+
+### 5. Cancel an appointment
+
+`DELETE /api/v1/appointments/{id}`
+
+- Success `204` with no body.
+- Sets `status = CANCELLED`; because only `CONFIRMED` appointments count for overlap, the interval is immediately free.
+- Cancelling an already-cancelled appointment is idempotent (`204`).
+- A `COMPLETED` appointment cannot be cancelled → `409 APPOINTMENT_CONFLICT`.
+- Unknown id → `404 NOT_FOUND`.
+
 ## Error envelope
 
 ```json
@@ -92,16 +120,6 @@ This is an **additional user-experience endpoint**: clients may use it to show/l
 - `details` is a list of `"field: message"` strings from Jakarta Bean Validation.
 - `traceId` is the OpenTelemetry trace id (32 hex chars) generated server-side.
 - No client `X-Request-Id` is used as a trace id.
-
-## Planned endpoints (not yet implemented)
-
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/api/v1/appointments/{id}` | Read a booked appointment |
-| `GET` | `/api/v1/appointments?dealershipId=&from=&to=` | List by dealership/time window |
-| `DELETE` | `/api/v1/appointments/{id}` | Cancel (status `CANCELLED`) |
-
-Also planned: read/cancel service methods and tests.
 
 Authentication/authorization is out of scope for the challenge.
 

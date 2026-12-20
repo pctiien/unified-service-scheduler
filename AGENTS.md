@@ -22,7 +22,7 @@ A customer books a vehicle service at a dealership. Before confirming, the backe
 
 - **Stack:** Java 21, Spring Boot 4.2.1, Gradle 9.9.4 wrapper, MySQL 8, Flyway, Spring Data JPA, springdoc-openapi 3.3.0, OpenTelemetry.
 - **Runtime:** modular monolith; stateless HTTP app; MySQL is the system of record.
-- **Current stage (snapshot):** D2 booking/availability API and D3 idempotency are implemented; remaining D3 work is read/list/cancel endpoints and observability. See `CONTEXT.md`.
+- **Current stage (snapshot):** D2 booking/availability API, D3 idempotency, and appointment read/list/cancel are implemented; remaining D3 work is observability. See `CONTEXT.md`.
 - **Authoritative schema:** Flyway migrations in `src/main/resources/db/migration/` — `V1__schema.sql` (base), `V2__seed_reference.sql`, `V3__seed_demo.sql`, `V4__access_pattern_indexes.sql`.
 - **Scope assumption:** customers and vehicles are pre-registered master data for the MVP; booking requires an existing `vehicleId`. Vehicle onboarding is a **deferred post-MVP feature**: the frontend will call an add-vehicle API and then the existing booking API. Do not change the booking API contract for it (see `DECISIONS.md` and `CONTEXT.md` backlog).
 
@@ -54,8 +54,8 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 | `src/main/java/org/pct/uss/api/controller` | REST controllers |
 | `src/main/java/org/pct/uss/api/dto` | Request/response DTOs |
 | `src/main/java/org/pct/uss/api/error` | Error envelope + `GlobalExceptionHandler` |
-| `src/main/java/org/pct/uss/service` | Service interfaces (`BookingService`, `BookingCoreService`, `IdempotencyService`, `IdempotencyOperationExecutor`, `IdempotencyHandler`, `AvailabilityService`) + marker `IdempotentCommand` |
-| `src/main/java/org/pct/uss/service/impl` | Booking/idempotency implementations (`BookingServiceImpl`, `BookingIdempotencyHandler`, `BookingCoreServiceImpl`, `IdempotencyServiceImpl`, `IdempotencyOperationExecutorImpl`, `AvailabilityServiceImpl`); `@Service` + `@Transactional` live here |
+| `src/main/java/org/pct/uss/service` | Service interfaces (`BookingService`, `AppointmentService`, `BookingCoreService`, `IdempotencyService`, `IdempotencyOperationExecutor`, `IdempotencyHandler`, `AvailabilityService`) + marker `IdempotentCommand` |
+| `src/main/java/org/pct/uss/service/impl` | Booking/idempotency implementations (`BookingServiceImpl`, `AppointmentServiceImpl`, `BookingIdempotencyHandler`, `BookingCoreServiceImpl`, `IdempotencyServiceImpl`, `IdempotencyOperationExecutorImpl`, `AvailabilityServiceImpl`); `@Service` + `@Transactional` live here |
 | `src/main/java/org/pct/uss/service/dto` | `BookingCommand` (implements `IdempotentCommand`), `BookingResult`, `AvailabilityResult`, `IdempotencyLookup<R>` |
 | `src/main/java/org/pct/uss/exception` | Custom exceptions (conflict, idempotency conflict, not found, request validation) |
 | `src/main/java/org/pct/uss/domain` | JPA entities, enum `AppointmentStatus`, `TimeInterval` rule |
@@ -70,6 +70,7 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 - **Double-booking correctness:** `BookingCoreServiceImpl` runs one transaction, finds candidates, locks the technician row then the service-bay row with `SELECT ... FOR UPDATE`, re-checks overlap using a **locking read**, and only then inserts the appointment. Lock order is fixed (technician → bay); when called through idempotency it joins the `REQUIRES_NEW` write transaction.
 - **Overlap predicate:** half-open `[start, end)`; `a.start_time < :end AND a.end_time > :start`. Only `CONFIRMED` appointments count. Back-to-back bookings are allowed.
 - **Candidate selection is read-only:** the availability query is shared with `AvailabilityService`. Booking requests one candidate per resource (paged to 1) but the query stays read-only; only the chosen technician and service-bay rows are locked by PK, then the overlap is re-checked. Do not put `FOR UPDATE` on the join/`NOT EXISTS` candidate query; both resources use the same two-phase pattern (see `DECISIONS.md` D-020).
+- **Appointment read/list/cancel:** `GET /api/v1/appointments/{id}` returns one appointment or `404`; list filters by dealership and by appointments overlapping the half-open `[from, to)` window, ordered by start time, including all statuses; `DELETE` cancels (`204`) and frees the interval. Already-cancelled is idempotent; `COMPLETED` returns `409`.
 - **Availability endpoint is an additional UX preview:** `GET /api/v1/dealerships/{id}/availability` is intentionally retained for UI listing of available bays/technicians. It reserves nothing and is not the source of truth; the booking transaction remains authoritative. Do not remove it solely because it is not required for correctness; user-selected resources are not yet part of `BookingRequest`.
 - **Arbitrary start minutes are supported** (e.g. 10:20). There is intentionally **no** slot-allocation table and no 15-minute grid.
 - **Time handling:** `LocalDateTime` represents **UTC** everywhere; API accepts `OffsetDateTime`/ISO-8601 with offset and converts to UTC. **Do not set `hibernate.jdbc.time_zone`** — with `LocalDateTime` it shifts persisted values by the JVM offset. There is a regression test asserting UTC in the DB.
@@ -94,7 +95,7 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 
 | Need | Read |
 |---|---|
-| Business rules / booking flow | [`SYSTEM.md`](docs/context/SYSTEM.md), then `BookingServiceImpl` / `BookingIdempotencyHandler` / `BookingCoreServiceImpl` / `AvailabilityServiceImpl` |
+| Business rules / booking flow | [`SYSTEM.md`](docs/context/SYSTEM.md), then `BookingServiceImpl` / `BookingIdempotencyHandler` / `BookingCoreServiceImpl` / `AppointmentServiceImpl` / `AvailabilityServiceImpl` |
 | Schema / constraints / seed IDs | [`DATA_MODEL.md`](docs/context/DATA_MODEL.md), then Flyway migrations only if changing schema |
 | Endpoints / payloads | [`API.md`](docs/context/API.md), controllers, or runtime `/v3/api-docs` |
 | Why something is the way it is | [`DECISIONS.md`](docs/context/DECISIONS.md) |

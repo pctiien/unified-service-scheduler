@@ -87,6 +87,12 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
 - It is a **read-only hint**; it reserves nothing. The authoritative check is the transactional check during booking, and a concurrent booking may still cause `409` on POST.
 - User selection of a specific bay/technician is not part of the current booking contract; that is a future feature.
 
+## Appointment read/list/cancel
+
+- `GET /api/v1/appointments/{id}` reads one appointment; missing id is `404`.
+- `GET /api/v1/appointments?dealershipId=&from=&to=` lists appointments for a dealership that overlap the half-open window `[from, to)`, ordered by appointment start time. All statuses are included.
+- `DELETE /api/v1/appointments/{id}` changes a `CONFIRMED` appointment to `CANCELLED`; the interval is freed because overlap queries only consider `CONFIRMED`. Cancelling an already-cancelled appointment is idempotent (`204`); a `COMPLETED` appointment returns `409`.
+
 ## Concurrency and correctness
 
 The double-booking risk is handled by **one transaction** per booking:
