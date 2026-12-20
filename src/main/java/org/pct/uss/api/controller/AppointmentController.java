@@ -1,4 +1,4 @@
-package org.pct.uss.api;
+package org.pct.uss.api.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

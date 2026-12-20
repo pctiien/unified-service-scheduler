@@ -20,8 +20,9 @@
 | Custom metrics + structured JSON logs | **Not yet** (tracing IDs already active) |
 | README + full design doc in repo + AI narrative | **Not yet** (D4) |
 | Docker app image / video | **Not yet** |
+| AI context pack (`AGENTS.md` + `docs/context/`) | Added (PR #3 merged into the D2 branch) |
 
-At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains the D1 foundation plus the first refactor commit (PR #1 merged). Never push/merge to `main`; the user merges PRs after review.
+At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains the D1 foundation plus the first refactor commit (PR #1 merged); the AI context pack (PR #3) was merged into the D2 branch. Never push/merge to `main`; the user merges PRs after review.
 
 ## What is already implemented
 
@@ -63,6 +64,7 @@ At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains
 - Integration tests use Testcontainers MySQL 8; Docker must be running. Local `GRADLE_USER_HOME` may need to be set outside `~/.gradle` in sandboxes.
 - A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.
 - `docs/system-design.md` is not in the repo yet; see `SYSTEM.md` for the compact design summary.
+- Booking requires an existing `vehicleId`. Customer/vehicle onboarding (creating a new customer + vehicle before booking) is **not implemented** and is out of scope for this challenge; see `DECISIONS.md` D-019.
 
 ## Do not re-open without new evidence
 

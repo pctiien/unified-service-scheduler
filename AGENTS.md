@@ -24,6 +24,7 @@ A customer books a vehicle service at a dealership. Before confirming, the backe
 - **Runtime:** modular monolith; stateless HTTP app; MySQL is the system of record.
 - **Current stage (snapshot):** D2 booking/availability API is implemented; D3 (idempotency, read/cancel endpoints, metrics, structured JSON logs) is next. See `CONTEXT.md`.
 - **Authoritative schema:** `src/main/resources/db/migration/V1__schema.sql`; reference seed in `V2__seed_reference.sql`; demo seed in `V3__seed_demo.sql`.
+- **Scope assumption:** customers and vehicles are pre-registered master data; booking requires an existing `vehicleId`. Customer/vehicle onboarding is out of scope for this challenge (see `DECISIONS.md`).
 
 ## Build / run / test
 
@@ -50,11 +51,13 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 
 | Path | What lives there |
 |---|---|
-| `src/main/java/org/pct/uss/api` | REST controllers, request/response DTOs, `GlobalExceptionHandler`, error envelope |
+| `src/main/java/org/pct/uss/api/controller` | REST controllers |
+| `src/main/java/org/pct/uss/api/dto` | Request/response DTOs |
+| `src/main/java/org/pct/uss/api/error` | Error envelope + `GlobalExceptionHandler` |
 | `src/main/java/org/pct/uss/service` | Service **interfaces** (`BookingService`, `AvailabilityService`) |
 | `src/main/java/org/pct/uss/service/impl` | Service implementations (`*ServiceImpl`); `@Service` + `@Transactional` live here |
 | `src/main/java/org/pct/uss/service/dto` | `BookingCommand`, `BookingResult`, `AvailabilityResult` |
-| `src/main/java/org/pct/uss/service/exception` | Conflict / not-found exceptions |
+| `src/main/java/org/pct/uss/exception` | Custom exceptions (conflict, not found) |
 | `src/main/java/org/pct/uss/domain` | JPA entities, enum `AppointmentStatus`, `TimeInterval` rule |
 | `src/main/java/org/pct/uss/repository` | Spring Data JPA repositories + availability/locking queries |
 | `src/main/resources/db/migration` | Flyway schema and seed data |

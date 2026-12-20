@@ -8,7 +8,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.pct.uss.service.AvailabilityService;
 import org.pct.uss.service.dto.AvailabilityResult;
-import org.pct.uss.service.exception.ResourceNotFoundException;
+import org.pct.uss.exception.ResourceNotFoundException;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.domain.model.ServiceBay;
 import org.pct.uss.domain.model.ServiceType;

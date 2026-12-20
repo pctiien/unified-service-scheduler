@@ -41,7 +41,7 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
                               └──── domain rules ────┘
 ```
 
-- **Controllers** (`api`): validation, DTO mapping, OpenAPI, error handling.
+- **Controllers** (`api.controller`): validation, DTO mapping, OpenAPI, error handling.
 - **Services**: interfaces in `service`; `@Service` + `@Transactional` in `service.impl`; controllers depend on interfaces.
 - **Domain** (`domain`): JPA entities, `AppointmentStatus`, `TimeInterval` overlap rule.
 - **Repositories** (`repository`): Spring Data JPA; custom JPQL for availability and pessimistic locks.

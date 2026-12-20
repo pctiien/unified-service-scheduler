@@ -24,6 +24,7 @@
 | D-016 | Use `LocalDateTime` (UTC) in entities, `OffsetDateTime`/`Instant` at API boundaries | Maps cleanly to MySQL `DATETIME(6)`; UTC conversion happens in the service |
 | D-017 | Idempotency: insert appointment and idempotency key in the same transaction | Prevents orphan/duplicate state; implementation pending D3 |
 | D-018 | No authentication/authorization in challenge scope | Documented as future work (OAuth2/JWT + RBAC) |
+| D-019 | Customers and vehicles are pre-registered master data; booking requires an existing `vehicleId`; customer/vehicle onboarding is out of scope | Challenge focuses on resource-constrained scheduling; this explains `vehicleRepository.findById` in the booking path. If a new-customer flow is required, add an explicit onboarding/registration flow rather than silently creating records inside booking |
 
 ## Rejected alternatives / approaches
 
@@ -39,6 +40,7 @@
 - **`dealerships.timezone` now** — unused until opening-hours logic exists.
 - **`@PrePersist`/`@PreUpdate` for timestamps, `Objects.requireNonNull` for argument checks** — replaced by field defaults and explicit checks per code-style preference.
 - **Service implementations without interfaces** — rejected; service interfaces + implementations are required here.
+- **Auto-creating customer/vehicle records inside the booking endpoint** — not adopted in the current scope; keep booking focused on scheduling. Revisit if the user wants a new-customer onboarding feature.
 - **Authentication in the challenge** — out of scope; future production concern.
 
 ## Boot 4 reminders
