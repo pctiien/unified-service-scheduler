@@ -32,5 +32,5 @@ public class Technician {
     private String fullName;
 
     @Column(name = "active", nullable = false)
-    private Boolean active;
+    private Boolean active = Boolean.TRUE;
 }

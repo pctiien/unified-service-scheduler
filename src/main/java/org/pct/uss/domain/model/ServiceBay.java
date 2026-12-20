@@ -32,5 +32,5 @@ public class ServiceBay {
     private String name;
 
     @Column(name = "active", nullable = false)
-    private Boolean active;
+    private Boolean active = Boolean.TRUE;
 }
