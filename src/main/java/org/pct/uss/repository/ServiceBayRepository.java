@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.domain.model.ServiceBay;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,10 @@ public interface ServiceBayRepository extends JpaRepository<ServiceBay, Long> {
     @Query("select b from ServiceBay b where b.id = :id")
     Optional<ServiceBay> findForUpdate(@Param("id") Long id);
 
+    /**
+     * Active service bays at the dealership with no overlapping CONFIRMED appointment.
+     * Supports paging: booking asks for one row, availability asks for all candidates.
+     */
     @Query("""
             select b.id
             from ServiceBay b
@@ -32,10 +37,11 @@ public interface ServiceBayRepository extends JpaRepository<ServiceBay, Long> {
               )
             order by b.id
             """)
-    List<Long> findAvailableIds(
+    List<Long> findAvailableServiceBayIds(
             @Param("dealershipId") Long dealershipId,
             @Param("status") AppointmentStatus status,
             @Param("startTime") LocalDateTime startTime,
-            @Param("endTime") LocalDateTime endTime
+            @Param("endTime") LocalDateTime endTime,
+            Pageable pageable
     );
 }

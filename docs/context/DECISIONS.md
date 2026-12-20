@@ -24,7 +24,9 @@
 | D-016 | Use `LocalDateTime` (UTC) in entities, `OffsetDateTime`/`Instant` at API boundaries | Maps cleanly to MySQL `DATETIME(6)`; UTC conversion happens in the service |
 | D-017 | Idempotency: insert appointment and idempotency key in the same transaction | Prevents orphan/duplicate state; implementation pending D3 |
 | D-018 | No authentication/authorization in challenge scope | Documented as future work (OAuth2/JWT + RBAC) |
-| D-019 | Customers and vehicles are pre-registered master data; booking requires an existing `vehicleId`; customer/vehicle onboarding is out of scope | Challenge focuses on resource-constrained scheduling; this explains `vehicleRepository.findById` in the booking path. If a new-customer flow is required, add an explicit onboarding/registration flow rather than silently creating records inside booking |
+| D-019 | Customers and vehicles are pre-registered master data for the MVP; booking requires an existing `vehicleId`. Vehicle onboarding is a **deferred post-MVP feature**: frontend calls an add-vehicle API, then the existing booking API; the booking API contract stays unchanged | Challenge focuses on resource-constrained scheduling; this explains `vehicleRepository.findById` in the booking path. A separate onboarding feature avoids mixing registration with scheduling |
+| D-020 | Candidate selection is read-only; booking pages the candidate query to 1 for each resource, then locks only the chosen technician/bay rows by PK and re-checks overlap. Do not use `SELECT ... LIMIT 1 FOR UPDATE` on the availability join/NOT EXISTS query | The availability query is shared with `AvailabilityService`; locking the join/subquery rows would widen the lock footprint and duplicate availability logic. Both resources follow the same two-phase pattern; the PK lock + locking-read re-check is the authoritative critical section |
+| D-021 | V4 index migration is access-pattern driven: `technicians`/`service_bays(dealership_id, active)`, appointments `(resource_id, status, start_time, end_time)`, vehicle/customer `(id, start_time, end_time)`; keep dealership range index; drop superseded narrow indexes | Availability/lock queries always filter status; active filters cover candidate selection; history is ordered by start_time. Verified by `SchemaIndexIntegrationTest` |
 
 ## Rejected alternatives / approaches
 
@@ -40,7 +42,7 @@
 - **`dealerships.timezone` now** — unused until opening-hours logic exists.
 - **`@PrePersist`/`@PreUpdate` for timestamps, `Objects.requireNonNull` for argument checks** — replaced by field defaults and explicit checks per code-style preference.
 - **Service implementations without interfaces** — rejected; service interfaces + implementations are required here.
-- **Auto-creating customer/vehicle records inside the booking endpoint** — not adopted in the current scope; keep booking focused on scheduling. Revisit if the user wants a new-customer onboarding feature.
+- **Auto-creating customer/vehicle records inside the booking endpoint** — rejected; vehicle onboarding is planned as a separate post-MVP feature/API, keeping the booking API contract stable.
 - **Authentication in the challenge** — out of scope; future production concern.
 
 ## Boot 4 reminders

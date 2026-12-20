@@ -23,6 +23,7 @@ import org.pct.uss.repository.ServiceBayRepository;
 import org.pct.uss.repository.ServiceTypeRepository;
 import org.pct.uss.repository.TechnicianRepository;
 import org.pct.uss.repository.VehicleRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,12 +56,17 @@ public class BookingServiceImpl implements BookingService {
                 .toLocalDateTime();
         TimeInterval interval = TimeInterval.of(start, serviceType.getDurationMinutes());
 
-        List<Long> technicianIds = technicianRepository.findAvailableIds(
+        // Candidate selection is read-only and shared with AvailabilityService; booking
+        // pages it to one candidate per resource. We deliberately lock only the chosen
+        // technician/bay rows by PK and then re-check. A "SELECT ... FOR UPDATE" on the
+        // availability join/NOT EXISTS query would widen the lock footprint to join/subquery
+        // rows and duplicate the availability logic.
+        List<Long> technicianIds = technicianRepository.findAvailableQualifiedTechnicianIds(
                 dealership.getId(), serviceType.getId(), AppointmentStatus.CONFIRMED,
-                interval.start(), interval.end());
-        List<Long> bayIds = serviceBayRepository.findAvailableIds(
+                interval.start(), interval.end(), PageRequest.of(0, 1));
+        List<Long> bayIds = serviceBayRepository.findAvailableServiceBayIds(
                 dealership.getId(), AppointmentStatus.CONFIRMED,
-                interval.start(), interval.end());
+                interval.start(), interval.end(), PageRequest.of(0, 1));
 
         if (technicianIds.isEmpty() || bayIds.isEmpty()) {
             throw new AppointmentConflictException(

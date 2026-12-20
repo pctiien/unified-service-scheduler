@@ -18,6 +18,7 @@ import org.pct.uss.repository.DealershipRepository;
 import org.pct.uss.repository.ServiceBayRepository;
 import org.pct.uss.repository.ServiceTypeRepository;
 import org.pct.uss.repository.TechnicianRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,12 +45,12 @@ public class AvailabilityServiceImpl implements AvailabilityService {
         LocalDateTime start = requestedStart.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         TimeInterval interval = TimeInterval.of(start, serviceType.getDurationMinutes());
 
-        List<Long> technicianIds = technicianRepository.findAvailableIds(
+        List<Long> technicianIds = technicianRepository.findAvailableQualifiedTechnicianIds(
                 dealershipId, serviceTypeId, AppointmentStatus.CONFIRMED,
-                interval.start(), interval.end());
-        List<Long> bayIds = serviceBayRepository.findAvailableIds(
+                interval.start(), interval.end(), Pageable.unpaged());
+        List<Long> bayIds = serviceBayRepository.findAvailableServiceBayIds(
                 dealershipId, AppointmentStatus.CONFIRMED,
-                interval.start(), interval.end());
+                interval.start(), interval.end(), Pageable.unpaged());
 
         List<Technician> technicians = technicianRepository.findAllById(technicianIds).stream()
                 .sorted(Comparator.comparing(Technician::getId))

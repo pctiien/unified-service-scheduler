@@ -42,7 +42,7 @@ Success `201`:
 - `400` `VALIDATION_ERROR` for missing/invalid fields.
 - `404` `NOT_FOUND` for unknown vehicle/service type/dealership IDs.
 - Idempotency via `Idempotency-Key` is **planned (D3)**, not implemented yet.
-- `vehicleId` must reference an existing vehicle. Customer/vehicle onboarding is out of scope; a first-time customer needs a registration step before calling this endpoint.
+- `vehicleId` must reference an existing vehicle. Vehicle onboarding is a deferred post-MVP feature: the frontend will call an add-vehicle API and then this booking API; the booking request contract will not change.
 
 ### 2. Check availability
 
@@ -95,4 +95,4 @@ Also planned: `Idempotency-Key` support on `POST`, plus read/cancel service meth
 
 Authentication/authorization is out of scope for the challenge.
 
-Customer/vehicle onboarding (registering a new customer and their vehicle) is also out of scope; the current model assumes those records already exist.
+Customer/vehicle onboarding is deferred post-MVP and planned as a separate feature (add-vehicle API → booking API); the current booking API contract assumes those records already exist.

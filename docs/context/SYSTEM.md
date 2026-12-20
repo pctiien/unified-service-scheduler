@@ -23,6 +23,7 @@ A customer requests a service appointment for a vehicle, service type, dealershi
 - Duration comes from `service_types.duration_minutes`; `end = start + duration`.
 - Intervals are half-open `[start, end)`; **back-to-back bookings are allowed**.
 - **Any start minute is accepted** (e.g. 10:20); no fixed slot grid.
+- **Vehicle onboarding is deferred (post-MVP):** customers and vehicles are assumed pre-registered for the MVP. Booking requires an existing `vehicleId`; the add-vehicle flow will be a separate API called by the frontend before booking. The booking API contract stays unchanged.
 - Times are stored in UTC; API input is ISO-8601 with offset.
 - Authentication, payments, notifications, opening hours, multi-day service, rescheduling, and a real UI are out of scope.
 
@@ -91,6 +92,12 @@ The double-booking risk is handled by **one transaction** per booking:
 - API request/response uses `OffsetDateTime`/`Instant` at the boundary.
 - **Do not set `hibernate.jdbc.time_zone`**. With `LocalDateTime`, that property shifted persisted values by the JVM offset; the fix and regression test are in `CONTEXT.md` / `TESTING.md`.
 - JDBC URL uses `serverTimezone=UTC`; all timestamps are normalized in the application.
+
+## Indexing
+
+- V4 migration aligns indexes to access patterns: `technicians`/`service_bays` by `(dealership_id, active)`, resource overlap by `(resource_id, status, start_time, end_time)`, and vehicle/customer history by `(id, start_time, end_time)`.
+- Dealership list uses `(dealership_id, start_time, end_time)`.
+- `SchemaIndexIntegrationTest` asserts the new indexes and removal of superseded ones. Do not add/remove indexes without re-checking the access patterns.
 
 ## Technology choices (short)
 

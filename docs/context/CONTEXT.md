@@ -18,6 +18,7 @@
 | Idempotency behaviour | **Not yet** — `IdempotencyKey` entity/repository exist, no service/logic |
 | `GET /appointments/{id}`, list, `DELETE` cancel | **Not yet** |
 | Custom metrics + structured JSON logs | **Not yet** (tracing IDs already active) |
+| Indexes aligned to access patterns (V4 migration) | Done — verified by `SchemaIndexIntegrationTest` |
 | README + full design doc in repo + AI narrative | **Not yet** (D4) |
 | Docker app image / video | **Not yet** |
 | AI context pack (`AGENTS.md` + `docs/context/`) | Added (PR #3 merged into the D2 branch) |
@@ -31,8 +32,9 @@ At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
+- `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
-- Tests: **17 passing** at snapshot (8 API integration, 2 seed, 1 context, 6 unit).
+- Tests: **18 passing** at snapshot (8 API integration, 2 seed, 1 schema/index, 1 context, 6 unit).
 
 ## Next steps (planned)
 
@@ -55,6 +57,10 @@ At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains
    - Place the full design document at `docs/system-design.md` (current compact summary is `SYSTEM.md`).
    - Dockerfile / Compose app service if time permits; demo script; video.
 
+## Deferred backlog (post-MVP)
+
+- **Vehicle onboarding / add-vehicle feature** — separate API for a user to add their vehicle, then the frontend calls the existing booking API. Do **not** change the booking API contract. Deferred until the MVP is complete (see `DECISIONS.md` D-019).
+
 ## Known gaps / hazards
 
 - Idempotency is **not enforced yet**: resending the same POST can create another booking attempt (subject to availability).
@@ -64,7 +70,7 @@ At the snapshot, **PR #2 (D2)** is open for user review. `main` already contains
 - Integration tests use Testcontainers MySQL 8; Docker must be running. Local `GRADLE_USER_HOME` may need to be set outside `~/.gradle` in sandboxes.
 - A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.
 - `docs/system-design.md` is not in the repo yet; see `SYSTEM.md` for the compact design summary.
-- Booking requires an existing `vehicleId`. Customer/vehicle onboarding (creating a new customer + vehicle before booking) is **not implemented** and is out of scope for this challenge; see `DECISIONS.md` D-019.
+- Booking requires an existing `vehicleId`. Vehicle onboarding (add-vehicle flow) is deferred post-MVP: frontend will call an add-vehicle API and then the existing booking API; the booking API contract stays unchanged. See `DECISIONS.md` D-019.
 
 ## Do not re-open without new evidence
 

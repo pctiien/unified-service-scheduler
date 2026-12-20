@@ -2,7 +2,7 @@
 
 ![ERD](../erd.png)
 
-**Authoritative DDL:** `src/main/resources/db/migration/V1__schema.sql`  
+**Authoritative DDL:** Flyway migrations are the schema source — `V1__schema.sql` (base), `V4__access_pattern_indexes.sql` (indexes).  
 **Reference seed:** `V2__seed_reference.sql` — **demo seed:** `V3__seed_demo.sql`
 
 Change schema in a new Flyway migration, then update this file (and, when present, `docs/system-design.md`). Do not treat this summary as the schema source.
@@ -34,7 +34,10 @@ Change schema in a new Flyway migration, then update this file (and, when presen
 
 - Unique: `customers.email`, `vehicles.vin`, `service_types.code`, `service_bays(dealership_id, name)`, `technician_qualifications(technician_id, service_type_id)`, `idempotency_keys.idempotency_key`, `idempotency_keys.appointment_id`.
 - Checks: `service_types.duration_minutes > 0`; `appointments.end_time > start_time`; status in `CONFIRMED`/`CANCELLED`/`COMPLETED`.
-- Overlap indexes: `appointments(technician_id, start_time, end_time)`, `appointments(service_bay_id, start_time, end_time)`, `appointments(dealership_id, start_time, end_time)`; plus `vehicle_id`.
+- Candidate filters: `technicians(dealership_id, active)`, `service_bays(dealership_id, active)`.
+- Overlap/lock indexes include status: `appointments(technician_id, status, start_time, end_time)`, `appointments(service_bay_id, status, start_time, end_time)`.
+- List/history indexes: `appointments(dealership_id, start_time, end_time)`, `appointments(vehicle_id, start_time, end_time)`, `appointments(customer_id, start_time, end_time)`.
+- V4 drops the superseded narrow resource range indexes and the single-column `vehicle_id` index. FK-supporting indexes are retained (including MySQL's customer/service-type FK indexes).
 - **No `appointment_slots` table** and no 15-minute grid. Arbitrary start minutes are supported. See `DECISIONS.md`.
 
 ## Rules to remember
