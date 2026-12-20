@@ -1,0 +1,128 @@
+# SYSTEM — scenario, architecture, and invariants
+
+> Compact design summary for AI agents. The full design document will live at `docs/system-design.md`; decision rationale is in `DECISIONS.md`.
+
+## Scenario
+
+**Keyloop Scenario A — The Unified Service Scheduler (Ownership), backend.**
+
+A customer requests a service appointment for a vehicle, service type, dealership, and start time. Before confirming, the backend must verify that **both a service bay and a qualified technician** are free for the **entire** service duration, then persist a confirmed appointment.
+
+### Acceptance criteria
+
+| Requirement | Implementation |
+|---|---|
+| Resource-constrained booking | `POST /api/v1/appointments` with vehicle, service type, dealership, start time |
+| Real-time availability check | Candidate queries + row locks + locking-read overlap re-check inside the booking transaction |
+| Confirmed appointment record | `appointments` row linking customer, vehicle, dealership, service type, technician, bay, interval |
+
+### Assumptions / scope
+
+- One vehicle belongs to one customer; one dealership owns bays and technicians.
+- Technician qualifications are many-to-many; a service type needs one qualification.
+- Duration comes from `service_types.duration_minutes`; `end = start + duration`.
+- Intervals are half-open `[start, end)`; **back-to-back bookings are allowed**.
+- **Any start minute is accepted** (e.g. 10:20); no fixed slot grid.
+- **Vehicle onboarding is deferred (post-MVP):** customers and vehicles are assumed pre-registered for the MVP. Booking requires an existing `vehicleId`; the add-vehicle flow will be a separate API called by the frontend before booking. The booking API contract stays unchanged.
+- Times are stored in UTC; API input is ISO-8601 with offset.
+- Authentication, payments, notifications, opening hours, multi-day service, rescheduling, and a real UI are out of scope.
+
+## Architecture
+
+![Architecture](../architecture.png)
+
+Layers (modular monolith):
+
+```
+Client / cURL / mock SPA
+        │ HTTP/JSON
+        ▼
+REST controllers  ──►  service interfaces  ──►  service.impl  ──►  repositories  ──►  MySQL 8
+                              │                      │
+                              └──── domain rules ────┘
+```
+
+- **Controllers** (`api.controller`): validation, DTO mapping, OpenAPI, error handling.
+- **Services**: interfaces in `service`; `@Service` + `@Transactional` in `service.impl`; controllers depend on interfaces.
+- **Domain** (`domain`): JPA entities, `AppointmentStatus`, `TimeInterval` overlap rule.
+- **Repositories** (`repository`): Spring Data JPA; custom JPQL for availability and pessimistic locks.
+- **MySQL 8** is the system of record; InnoDB row locks provide the concurrency guarantee.
+- **Flyway** owns the schema and reference/demo seed.
+- **Observability**: Actuator health/prometheus, Micrometer, OpenTelemetry trace context.
+
+## Booking flow (happy path)
+
+1. Client sends `POST /api/v1/appointments` with `vehicleId`, `serviceTypeId`, `dealershipId`, `startTime` (ISO-8601 with offset).
+2. Controller validates the request and calls `BookingService.book(BookingCommand)`.
+3. Service resolves service type/duration, vehicle, dealership, converts the start to UTC and builds a half-open `TimeInterval`.
+4. One transaction:
+   - find qualified active technicians and active bays with no overlapping `CONFIRMED` appointment;
+   - if either list is empty → `409` conflict;
+   - lock the chosen technician row, then the chosen bay row (`SELECT ... FOR UPDATE`);
+   - re-check overlap with a **locking read** (`FOR UPDATE`);
+   - if still conflicting → `409`;
+   - insert the appointment with status `CONFIRMED`;
+   - commit.
+5. Return `201` with the appointment snapshot.
+
+Idempotency (`Idempotency-Key`) is designed but **not implemented yet** (D3). See `API.md`.
+
+## Availability flow (additional UX endpoint)
+
+`GET /api/v1/dealerships/{dealershipId}/availability?serviceTypeId=&startTime=`
+
+- Resolve service duration and interval.
+- Return active qualified technicians and active bays with no overlapping `CONFIRMED` appointment.
+- This is an **additional user-experience endpoint**: a UI may use it to list available bays/technicians before the user submits. It is **not required for booking correctness**.
+- It is a **read-only hint**; it reserves nothing. The authoritative check is the transactional check during booking, and a concurrent booking may still cause `409` on POST.
+- User selection of a specific bay/technician is not part of the current booking contract; that is a future feature.
+
+## Concurrency and correctness
+
+The double-booking risk is handled by **one transaction** per booking:
+
+- Pessimistic `SELECT ... FOR UPDATE` on the technician row and then the bay row (fixed lock order to avoid lock-order deadlocks).
+- A **locking read** for the overlap check, not a plain snapshot read (important under MySQL `REPEATABLE READ`).
+- Overlap predicate: `a.start_time < :end AND a.end_time > :start`; only `CONFIRMED` rows count.
+- Cancelled appointments free the interval by changing status to `CANCELLED`.
+- MySQL has no exclusion constraint; correctness rests on the transaction/lock code and is verified by integration/concurrency tests.
+- No `appointment_slots` table and no 15-minute grid; do not re-add them without reading `DECISIONS.md`.
+
+## Time handling
+
+- `LocalDateTime` fields are **UTC** values.
+- API request/response uses `OffsetDateTime`/`Instant` at the boundary.
+- **Do not set `hibernate.jdbc.time_zone`**. With `LocalDateTime`, that property shifted persisted values by the JVM offset; the fix and regression test are in `CONTEXT.md` / `TESTING.md`.
+- JDBC URL uses `serverTimezone=UTC`; all timestamps are normalized in the application.
+
+## Indexing
+
+- V4 migration aligns indexes to access patterns: `technicians`/`service_bays` by `(dealership_id, active)`, resource overlap by `(resource_id, status, start_time, end_time)`, and vehicle/customer history by `(id, start_time, end_time)`.
+- Dealership list uses `(dealership_id, start_time, end_time)`.
+- `SchemaIndexIntegrationTest` asserts the new indexes and removal of superseded ones. Do not add/remove indexes without re-checking the access patterns.
+
+## Technology choices (short)
+
+| Choice | Why |
+|---|---|
+| Java 21 + Spring Boot 4.2.1 | Modern LTS Java + mature Spring ecosystem; project scaffold uses Boot 4 |
+| Gradle wrapper 9.9.4 | Reproducible builds; Boot 4 uses the Gradle plugin |
+| MySQL 8 | ACID + InnoDB row locks; chosen database; no exclusion constraint (documented trade-off) |
+| Spring Data JPA + Flyway | Entity mapping + explicit, versioned schema |
+| springdoc-openapi 3.3.0 | OpenAPI contract for the mocked client |
+| Testcontainers 2.x | Real MySQL in integration tests (not H2) |
+| OpenTelemetry | Server-generated trace/span IDs and W3C propagation |
+| Docker Compose | Local MySQL/demo environment |
+
+Boot 4 notes: use `spring-boot-starter-webmvc` (not deprecated `starter-web`); Jackson 3 is default; Testcontainers 2.x uses `testcontainers-mysql` and `testcontainers-junit-jupiter`.
+
+## Observability
+
+- OTel trace context creates `traceId`/`spanId`; they are in MDC and used for logs/error envelope.
+- OTLP export is disabled locally (no collector); production would configure an endpoint.
+- Actuator exposes `health`, `info`, `prometheus`.
+- Custom metrics + structured JSON logging are still planned (D3).
+
+## Out of scope
+
+Auth/authz, payments, notifications, opening hours, rescheduling, multi-day service, a real frontend, and production collector/deployment tuning.

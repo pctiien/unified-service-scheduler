@@ -12,16 +12,27 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
+    # Do not set hibernate.jdbc.time_zone here: with LocalDateTime it shifts
+    # values by the JVM offset. Times are normalised to UTC in the application.
 
   flyway:
     enabled: true
     locations: classpath:db/migration
 
 management:
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    logging:
+      export:
+        enabled: false
   endpoints:
     web:
       exposure:

@@ -13,6 +13,7 @@ import org.pct.uss.repository.TechnicianQualificationRepository;
 import org.pct.uss.repository.TechnicianRepository;
 import org.pct.uss.support.AbstractIntegrationTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 
 class SeedDataIntegrationTest extends AbstractIntegrationTest {
 
@@ -45,12 +46,12 @@ class SeedDataIntegrationTest extends AbstractIntegrationTest {
         LocalDateTime start = LocalDateTime.of(2026, 12, 21, 10, 0);
         LocalDateTime end = start.plusMinutes(90);
 
-        List<Long> technicianIds = technicianRepository.findAvailableIds(
-                1L, 2L, AppointmentStatus.CONFIRMED, start, end);
+        List<Long> technicianIds = technicianRepository.findAvailableQualifiedTechnicianIds(
+                1L, 2L, AppointmentStatus.CONFIRMED, start, end, Pageable.unpaged());
         assertThat(technicianIds).containsExactly(1L);
 
-        List<Long> bayIds = serviceBayRepository.findAvailableIds(
-                1L, AppointmentStatus.CONFIRMED, start, end);
+        List<Long> bayIds = serviceBayRepository.findAvailableServiceBayIds(
+                1L, AppointmentStatus.CONFIRMED, start, end, Pageable.unpaged());
         assertThat(bayIds).containsExactly(1L, 2L);
     }
 }

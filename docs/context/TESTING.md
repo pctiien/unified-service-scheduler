@@ -1,0 +1,55 @@
+# Testing and verification
+
+## Commands
+
+```bash
+# All tests (Docker must be running for Testcontainers)
+GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew test
+
+# Local MySQL + app
+docker compose up -d mysql
+GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
+
+# Manual smoke
+curl http://localhost:8080/actuator/health
+curl http://localhost:8080/v3/api-docs
+```
+
+- If `~/.gradle` is not writable (sandbox), set `GRADLE_USER_HOME` as above. Outside a sandbox, `./gradlew test` should work directly.
+- Tests use **Testcontainers MySQL 8**; Docker must be running. MySQL Compose and Testcontainers are separate.
+- Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
+
+## Current tests (snapshot: 18 total, 0 failures)
+
+| Test class | Count | What it covers |
+|---|---:|---|
+| `BookingApiIntegrationTest` | 8 | POST happy path + UTC DB regression, back-to-back, overlapping → 409, all bays busy → 409, validation → 400, unknown vehicle → 404, availability response, server-generated traceId |
+| `SeedDataIntegrationTest` | 2 | Seed reference counts; availability queries respect qualifications and dealership scope |
+| `SchemaIndexIntegrationTest` | 1 | V4 index migration matches access patterns; superseded indexes are gone |
+| `UssApplicationTests` | 1 | Spring context loads |
+| `TimeIntervalTest` | 6 | Half-open overlap, back-to-back, arbitrary minutes, invalid intervals |
+
+## Test infrastructure notes
+
+- `AbstractIntegrationTest` starts one **singleton** MySQL 8 container in a static initializer, with `@ServiceConnection`:
+  - package/class: `org.testcontainers.mysql.MySQLContainer` (Testcontainers 2.x class is **not generic**, unlike 1.x);
+  - the JUnit `@Testcontainers`/`@Container` per-class lifecycle was deliberately removed: with several Spring contexts, per-class container start/stop caused intermittent stale-port connection failures. The container lives for the test JVM and Ryuk cleans it up;
+  - tests share the same DB; integration tests clean `idempotency_keys` then `appointments` before/after as needed.
+- `BookingApiIntegrationTest` cleans `idempotency_keys` then `appointments` before and after each test; it uses the reference/demo seed for IDs.
+- `@AutoConfigureMockMvc` is from `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc` in Boot 4.
+- Direct JDBC fixture inserts use `yyyy-MM-dd HH:mm:ss` strings to avoid JDBC timezone conversion ambiguity.
+- The UTC regression test reads `start_time`/`end_time` back through `JdbcTemplate` and asserts literal UTC values.
+- `SchemaIndexIntegrationTest` reads `information_schema.statistics` to assert the V4 indexes and the removal of superseded ones.
+
+## Still planned
+
+- A true multi-threaded **concurrency test** (many simultaneous bookings for the same interval; exactly one success) — scheduled for D3.
+- Idempotency replay/mismatch/concurrent-same-key tests — D3.
+- Read/list/cancel endpoint tests — D3.
+- Metrics/structured-log assertions (if added) — D3.
+
+## Do not
+
+- Do not replace MySQL Testcontainers with H2.
+- Do not drop the UTC regression test, the `traceId` assertions, or the V4 index assertions.
+- Do not use `hibernate.jdbc.time_zone` with `LocalDateTime` again.
