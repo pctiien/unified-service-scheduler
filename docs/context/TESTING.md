@@ -19,7 +19,7 @@ curl http://localhost:8080/v3/api-docs
 - Tests use **Testcontainers MySQL 8**; Docker must be running. MySQL Compose and Testcontainers are separate.
 - Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
 
-## Current tests (snapshot: 18 total, 0 failures)
+## Current tests (snapshot: 36 total, 0 failures)
 
 | Test class | Count | What it covers |
 |---|---:|---|
@@ -28,6 +28,8 @@ curl http://localhost:8080/v3/api-docs
 | `SchemaIndexIntegrationTest` | 1 | V4 index migration matches access patterns; superseded indexes are gone |
 | `UssApplicationTests` | 1 | Spring context loads |
 | `TimeIntervalTest` | 6 | Half-open overlap, back-to-back, arbitrary minutes, invalid intervals |
+| `BookingServiceImplTest` | 12 | Mockito unit tests: happy path, UTC conversion, lookups not found, candidate/unavailable conflicts, lock conflicts, overlap re-check conflicts, lock order, page limit |
+| `AvailabilityServiceImplTest` | 6 | Mockito unit tests: not-found lookups, unavailable combinations, sorted candidates, UTC/unpaged query arguments |
 
 ## Test infrastructure notes
 
@@ -40,6 +42,7 @@ curl http://localhost:8080/v3/api-docs
 - Direct JDBC fixture inserts use `yyyy-MM-dd HH:mm:ss` strings to avoid JDBC timezone conversion ambiguity.
 - The UTC regression test reads `start_time`/`end_time` back through `JdbcTemplate` and asserts literal UTC values.
 - `SchemaIndexIntegrationTest` reads `information_schema.statistics` to assert the V4 indexes and the removal of superseded ones.
+- `BookingServiceImplTest` and `AvailabilityServiceImplTest` are **Mockito unit tests**; repository interfaces are mocked. They verify service orchestration/conflict handling, not JPQL execution. Repository query behavior remains covered by `SeedDataIntegrationTest` and the API integration tests.
 
 ## Still planned
 
@@ -53,3 +56,4 @@ curl http://localhost:8080/v3/api-docs
 - Do not replace MySQL Testcontainers with H2.
 - Do not drop the UTC regression test, the `traceId` assertions, or the V4 index assertions.
 - Do not use `hibernate.jdbc.time_zone` with `LocalDateTime` again.
+- Do not treat mocked-repository service tests as proof of JPQL/locking behavior; repository query/lock semantics need integration tests.
