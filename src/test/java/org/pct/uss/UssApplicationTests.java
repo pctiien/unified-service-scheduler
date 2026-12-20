@@ -1,13 +1,11 @@
 package org.pct.uss;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.pct.uss.support.AbstractIntegrationTest;
 
-@SpringBootTest
-class UssApplicationTests {
+class UssApplicationTests extends AbstractIntegrationTest {
 
     @Test
     void contextLoads() {
     }
-
 }

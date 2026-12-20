@@ -1,0 +1,21 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: uss-mysql
+    environment:
+      MYSQL_DATABASE: uss
+      MYSQL_USER: uss
+      MYSQL_PASSWORD: uss
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - uss-mysql-data:/var/lib/mysql
+
+volumes:
+  uss-mysql-data:
