@@ -15,7 +15,7 @@
 | Service interfaces + implementations | Done |
 | Service unit tests (Mockito, repositories mocked) | Done — 52 tests |
 | Error envelope + Jakarta validation messages | Done |
-| OpenTelemetry trace context + `traceId` in error envelope | Done; OTLP traces exported to Jaeger in prod/Docker (disabled in local) |
+| OpenTelemetry trace context + `traceId` in error envelope | Done; OTLP traces exported to Tempo and viewed in Grafana in prod/Docker (disabled in local) |
 | Idempotency behaviour | Done — optional `Idempotency-Key`; replay/mismatch/concurrent same-key |
 | `GET /api/v1/appointments/{id}`, list by dealership/window, `DELETE` cancel | Done — read/list/cancel with idempotent cancel |
 | Custom metrics + profile-aware logs | Done — AOP-recorded Micrometer metrics; readable local console, ECS JSON in prod/Docker |
@@ -37,8 +37,8 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
 - Service unit tests use Mockito and mock repository interfaces (`AppointmentServiceImplTest`, `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
-- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); the `local` profile uses readable console logs, while `prod` (Docker Compose) uses ECS JSON and exports OTLP traces to Jaeger at `http://localhost:16686`; both include OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
-- `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally and enabled for `prod`/Docker with Jaeger.
+- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); the `local` profile uses readable console logs, while `prod` (Docker Compose) uses ECS JSON and exports OTLP traces to Tempo, viewed through Grafana at `http://localhost:3000`; both include OTel `traceId`/`spanId` via MDC; Prometheus scrapes `/actuator/prometheus` and Grafana includes a metrics dashboard.
+- `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally and enabled for `prod`/Docker with Tempo; Grafana visualizes Prometheus metrics and Tempo traces.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
 - Tests: **88 passing** at snapshot (23 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).

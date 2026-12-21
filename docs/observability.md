@@ -1,17 +1,18 @@
 # Observability Guide — Metrics, Logs, and Trace IDs
 
-This guide explains what observability the Unified Service Scheduler exposes, how to inspect it after starting the service with Docker or locally, and the tracing limits.
+This guide explains what observability the Unified Service Scheduler exposes, how to inspect it after starting the service with Docker or locally, and how to use the Grafana metrics + traces stack.
 
 ## 1. What is available
 
 | Signal | Where | Status |
 |---|---|---|
-| Metrics | `/actuator/prometheus` | Implemented with Micrometer; exposed as Prometheus text |
+| Metrics | `/actuator/prometheus`, Prometheus at `:9090`, Grafana at `:3000` | Implemented; Prometheus scrapes the app |
 | Health | `/actuator/health` | Implemented |
 | Structured logs | `prod` profile / Docker Compose console | ECS JSON |
 | Readable local logs | `local` profile (default) | Spring Boot console pattern |
 | Trace context | `traceId`/`spanId` in logs and error envelope | Active |
-| Trace UI | Jaeger at `http://localhost:16686` (Docker/prod) | Implemented; local profile has OTLP export disabled |
+| Trace backend | Tempo (`tempo:3200` HTTP API, `tempo:4318` OTLP) | Implemented for Docker/prod; local OTLP export disabled |
+| Unified UI | Grafana at `http://localhost:3000` (`admin`/`admin`) | Metrics via Prometheus + traces via Tempo |
 | `/actuator/traces` | — | Does not exist; this is not a Spring Actuator endpoint |
 
 Metrics are **aggregated** values. A `traceId` links an individual request to its log lines; it is not a metric label. Trace labels are intentionally avoided because per-request IDs would create unbounded Prometheus cardinality.
@@ -24,7 +25,7 @@ Metrics are **aggregated** values. A `traceId` links an individual request to it
 docker compose up --build
 ```
 
-The app runs with `SPRING_PROFILES_ACTIVE=prod`, so Docker logs are ECS JSON and OTLP traces are exported to Jaeger. Open `http://localhost:16686`, choose service `uss`, and search for a trace.
+The app runs with `SPRING_PROFILES_ACTIVE=prod`, so Docker logs are ECS JSON and OTLP traces are exported to Tempo. Open Grafana at `http://localhost:3000` (`admin`/`admin`); Prometheus is available at `http://localhost:9090`.
 
 ### Local (readable logs)
 
@@ -79,7 +80,7 @@ Metric scope notes:
 - `success` covers a normal booking and a replay that returns the stored appointment; `appointments_idempotent_replays_total` distinguishes replays.
 - `validation_error` is recorded when the booking service throws `RequestValidationException` (for example, an invalid idempotency key). DTO validation rejected by Spring MVC before the service method is not counted in `appointments_bookings_total`.
 - `availability` metrics are recorded only when the availability service returns a result; missing service type/dealership exceptions do not increment the availability counter.
-- Metrics are stored in the app's in-memory `MeterRegistry`. They reset when the process/container restarts. A Prometheus server is needed to retain samples over time; this repository's Compose file does not include Prometheus.
+- Metrics are stored in the app's in-memory `MeterRegistry` and reset when the process/container restarts. Docker Compose includes Prometheus, which scrapes `/actuator/prometheus` every 5 seconds and retains samples in its own volume; Grafana visualizes those samples.
 
 ### 4.2 How metrics are recorded
 
@@ -248,11 +249,19 @@ GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun > /tmp/uss.log 2>&1
 grep "<trace-id>" /tmp/uss.log
 ```
 
-Successful requests do not return a `traceId` in the HTTP body; inspect the corresponding log event or use Jaeger. In Docker/prod, copy the traceId from an error response and search it in `http://localhost:16686` (or use the trace API below). The local profile leaves OTLP export disabled.
+Successful requests do not return a `traceId` in the HTTP body; inspect the corresponding log event or use Grafana/Tempo. In Docker/prod, copy the traceId from an error response and search it in Grafana Explore (Tempo) or use the Tempo/Grafana proxy API below. The local profile leaves OTLP export disabled.
 
-## 7. Jaeger tracing UI (prod/Docker)
+## 7. Grafana UI — metrics and traces (prod/Docker)
 
-Docker Compose runs `jaegertracing/all-in-one:1.65.0` with the OTLP receiver enabled. The `prod` profile exports OTLP HTTP traces to it:
+Docker Compose runs three observability services:
+
+| Service | Image | Purpose |
+|---|---|---|
+| `prometheus` | `prom/prometheus:v3.4.0` | Scrapes `app:8080/actuator/prometheus`; UI at `http://localhost:9090` |
+| `tempo` | `grafana/tempo:2.7.0` | OTLP trace receiver/storage; Grafana data source at `http://tempo:3200` |
+| `grafana` | `grafana/grafana:12.0.0` | Metrics + traces UI at `http://localhost:3000` (`admin` / `admin`) |
+
+The `prod` profile exports OTLP HTTP traces to Tempo:
 
 ```yaml
 management:
@@ -264,19 +273,45 @@ management:
     tracing:
       export:
         otlp:
-          endpoint: http://jaeger:4318/v1/traces
+          endpoint: http://tempo:4318/v1/traces
 ```
 
-Open the UI at `http://localhost:16686`, select service `uss`, and inspect the trace. You can also query the Jaeger API:
+Grafana provisioning (mounted from `infra/grafana/provisioning`) configures Prometheus and Tempo as data sources and loads the `Unified Service Scheduler` dashboard (`infra/grafana/dashboards/uss-overview.json`).
+
+### View metrics
+
+1. Open `http://localhost:3000` and log in as `admin` / `admin`.
+2. Open the `Unified Service Scheduler` dashboard, or use **Explore → Prometheus**.
+3. Example queries:
+   ```promql
+   sum by (outcome) (appointments_bookings_total)
+   sum by (available) (appointments_availability_requests_total)
+   appointments_idempotent_replays_total
+   ```
+
+Prometheus API checks:
 
 ```bash
-curl -s http://localhost:16686/api/services
-curl -s 'http://localhost:16686/api/traces?service=uss&limit=5'
+curl -s http://localhost:9090/api/v1/targets
+curl -s 'http://localhost:9090/api/v1/query?query=appointments_bookings_total'
+```
+
+### View traces
+
+1. Open Grafana → **Explore** → select **Tempo**.
+2. Search service `uss` (or paste a traceId from an error response).
+3. Inspect the HTTP server span and its tags.
+
+Tempo is queried through Grafana; the proxy API can be used from the host as well:
+
+```bash
+curl -u admin:admin \
+  'http://localhost:3000/api/datasources/proxy/uid/tempo/api/search?q=%7B%7D&limit=5'
 ```
 
 The current trace depth is the **HTTP server span** for each request. The logs and error envelope carry the same `traceId`/`spanId`; custom child spans for idempotency/booking phases are not added yet.
 
-The `local` profile keeps OTLP export disabled, so local `bootRun` does not send traces to Jaeger. Metrics/log OTLP export remains disabled; metrics use `/actuator/prometheus` and logs use the profile console format.
+The `local` profile keeps OTLP export disabled, so local `bootRun` does not send traces to Tempo. Metrics/log OTLP export remains disabled; metrics use `/actuator/prometheus` (and Prometheus in Docker), logs use the profile console format.
 
 ## 8. Quick reference
 
@@ -291,8 +326,10 @@ curl -s http://localhost:8080/actuator/prometheus \
 # Docker structured logs
 docker compose logs --tail=50 app
 
-# Jaeger UI / trace API
-curl -s http://localhost:16686/api/services
+# Grafana / Prometheus / Tempo checks
+curl -s -u admin:admin http://localhost:3000/api/datasources
+curl -s http://localhost:9090/api/v1/targets
+curl -s -u admin:admin 'http://localhost:3000/api/datasources/proxy/uid/tempo/api/search?q=%7B%7D&limit=5'
 ```
 
 ## 9. Troubleshooting
@@ -303,7 +340,7 @@ curl -s http://localhost:16686/api/services
 | Metrics reset to zero | In-memory `MeterRegistry`; process restarted | Use Prometheus scraping for history |
 | Docker logs are JSON | Expected: `prod` profile | Use `docker compose logs` or parse with a JSON tool; use local `bootRun` for text logs |
 | Local logs are JSON | `SPRING_PROFILES_ACTIVE=prod` is set | Unset it or set `SPRING_PROFILES_ACTIVE=local` |
-| No trace in Jaeger | Local profile uses no OTLP export, or the app/Jaeger was still starting | Use Docker/prod, check `docker compose ps`, wait a few seconds, then query the Jaeger API |
+| No trace in Grafana/Tempo | Local profile uses no OTLP export, or Grafana/Tempo was still starting | Use Docker/prod, check `docker compose ps`, wait a few seconds, then validate the Tempo data source and scrape target |
 | Error response has traceId but log grep returns nothing | Request log may be in a different container/process or already rotated | Check `docker compose logs app` and the correct request time; startup logs have no traceId |
 
 ## 10. Related documents

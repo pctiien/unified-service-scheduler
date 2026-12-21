@@ -143,7 +143,7 @@ curl -sG "$BASE/api/v1/dealerships/1/availability" \
   --data-urlencode startTime=2026-12-21T10:20:00+07:00
 ```
 
-## 7. Observability — metrics, logs, Jaeger (7:00–8:00)
+## 7. Observability — metrics, logs, Grafana (7:00–8:00)
 
 Show metrics:
 
@@ -157,22 +157,22 @@ Show structured logs (when using Compose):
 docker compose logs --tail=20 app
 ```
 
-Open the Jaeger UI:
+Open Grafana (metrics + traces):
 
 ```bash
-open http://localhost:16686
-# select service "uss" and the latest /api/v1/appointments trace
-# API alternative:
-curl -s 'http://localhost:16686/api/traces?service=uss&limit=5'
+# Grafana: http://localhost:3000  (admin / admin)
+# Dashboard: Unified Service Scheduler
+# Prometheus UI: http://localhost:9090
+# Trace: Grafana -> Explore -> Tempo -> service "uss"
 ```
 
-Optionally copy the `traceId` from an error response (section 5) and search it in Jaeger.
+Optionally copy the `traceId` from an error response (section 5) and search it in Grafana Explore (Tempo).
 
 Point out:
 
 - ECS JSON logs in Docker/prod;
 - `traceId` and `spanId` from OpenTelemetry/MDC;
-- OTLP traces are exported to Jaeger by the `prod` profile; current trace depth is the HTTP server span;
+- OTLP traces are exported to Tempo and visualized in Grafana by the `prod` profile; Prometheus scrapes the app metrics; current trace depth is the HTTP server span;
 - metrics are recorded by `MetricsAspect` AOP advice around `@TrackBooking`, `@TrackAvailability`, and `@TrackIdempotentReplay` methods;
 - no PII or raw request bodies.
 
