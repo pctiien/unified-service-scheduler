@@ -64,10 +64,10 @@ docker compose down -v
 
 ```bash
 docker compose up -d mysql
-SPRING_PROFILES_ACTIVE=local GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
+GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
 ```
 
-Local defaults are `DB_URL=jdbc:mysql://localhost:3306/uss?...`, `DB_USER=uss`, `DB_PASSWORD=uss`; override them with environment variables if needed.
+The default Spring profile is `local` (readable console logs); Docker Compose overrides it with `prod` (ECS JSON). Local defaults are `DB_URL=jdbc:mysql://localhost:3306/uss?...`, `DB_USER=uss`, `DB_PASSWORD=uss`; override them with environment variables if needed.
 
 ### Tests
 
@@ -168,7 +168,7 @@ See [Testing and verification](docs/context/TESTING.md) and the scripts under `s
 ## Observability
 
 - **Metrics:** `appointments.bookings` (outcome tag), `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, and `appointments.idempotent.replays`. Metrics are recorded by `MetricsAspect` AOP advice around annotated service/handler methods, not by business logic.
-- **Logs by profile:** `local` uses a readable console pattern with `traceId`/`spanId`; `prod` (used by Docker Compose) uses ECS JSON. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
+- **Logs by profile:** the default profile is `local` (readable console pattern with `traceId`/`spanId`); `prod` (used by Docker Compose) uses ECS JSON. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
 - **Health/Actuator:** `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
 - **Tracing:** OpenTelemetry trace context is active; OTLP export is disabled in the local/demo profile.
 

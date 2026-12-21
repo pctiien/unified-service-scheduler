@@ -107,7 +107,7 @@ Docker Compose
 - The application is **stateless**; multiple instances can run behind a load balancer. Correctness is enforced in the shared database.
 - Flyway runs at startup; migrations are versioned and safe to re-run on restart.
 - The app is packaged as a container image and runs with the `prod` profile in Compose (ECS JSON logs); the mock frontend is OpenAPI/cURL rather than a deployed UI.
-- Local demo runs both services from [`docker-compose.yml`](../docker-compose.yml): MySQL has a healthcheck, the app image is built from [`Dockerfile`](../Dockerfile) and waits for the database; the app healthcheck calls `/actuator/health`. The app is also runnable with `./gradlew bootRun` against the Compose MySQL service.
+- Local demo runs both services from [`docker-compose.yml`](../docker-compose.yml): MySQL has a healthcheck, the app image is built from [`Dockerfile`](../Dockerfile) and waits for the database; the app healthcheck calls `/actuator/health`. The app is also runnable with `./gradlew bootRun` against the Compose MySQL service; its default profile is `local` (readable console logs).
 
 ### 1.4 Architectural decisions and rationale
 

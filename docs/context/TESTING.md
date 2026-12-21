@@ -8,7 +8,7 @@ GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew test
 
 # Local MySQL + app
 docker compose up -d mysql
-SPRING_PROFILES_ACTIVE=local GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
+GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
 
 # Manual smoke
 curl http://localhost:8080/actuator/health
@@ -18,7 +18,7 @@ curl http://localhost:8080/v3/api-docs
 - If `~/.gradle` is not writable (sandbox), set `GRADLE_USER_HOME` as above. Outside a sandbox, `./gradlew test` should work directly.
 - Tests use **Testcontainers MySQL 8**; Docker must be running. MySQL Compose and Testcontainers are separate.
 - Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
-- The `local` profile uses readable console logs; the `prod` profile is used by Docker Compose and enables ECS JSON logs.
+- The default profile is `local` (readable console logs); Docker Compose sets `prod`, which enables ECS JSON logs.
 
 ## Current tests (snapshot: 87 total, 0 failures)
 
