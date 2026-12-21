@@ -17,5 +17,26 @@ services:
     volumes:
       - uss-mysql-data:/var/lib/mysql
 
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: uss-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/uss?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: uss
+      DB_PASSWORD: uss
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 volumes:
   uss-mysql-data:
