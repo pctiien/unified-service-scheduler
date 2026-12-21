@@ -38,6 +38,7 @@
 
 | D-028 | Add a true double-booking concurrency test: 20 independent requests (no idempotency key) for the same technician/bay interval; assert exactly one success, 19 conflicts, one appointment row | The concurrency guarantee is central to the scenario; a same-key idempotency test alone does not prove independent requests cannot double-book. The test exercises the real MySQL lock/recheck path |
 | D-029 | Enable OTLP trace export in the `prod` profile and run Prometheus + Tempo + Grafana in Docker Compose; keep OTLP disabled in `local` | Grafana provides one UI for metrics and traces. Prometheus scrapes `/actuator/prometheus`; Tempo stores OTLP traces; Grafana provisioning loads datasources and the USS dashboard. Tempo/Grafana show the HTTP server span; deeper custom spans are future work |
+| D-030 | Booking requests take no `userId`; the server derives customer from `vehicleId` (`vehicles.customer_id`). The list endpoint is a dealership schedule/admin view scoped by dealership + window, not a customer-scoped listing. Authentication and a principal-derived `/appointments/me` listing are deferred | The client must not choose an identity that can disagree with vehicle ownership; authenticated ownership validation is part of the auth work. The current unauthenticated API is a demo boundary, not a security boundary. A customer-scoped list needs auth and must not be simulated by trusting a `customerId` query parameter |
 
 ## Rejected alternatives / approaches
 

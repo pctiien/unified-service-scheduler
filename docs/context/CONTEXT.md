@@ -57,6 +57,7 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 
 - **Vehicle onboarding / add-vehicle feature** — separate API for a user to add their vehicle, then the frontend calls the existing booking API. Do **not** change the booking API contract. Deferred until the MVP is complete (see `DECISIONS.md` D-019).
 - **User-selected service bay/technician** — if the UI wants the user to click/select a specific bay (or technician) from the availability list, extend `BookingRequest` with optional resource IDs and validate/lock/re-check them server-side. Not in the MVP.
+- **Authentication + customer-scoped appointment listing** — current booking has no `userId` (customer is derived from `vehicleId`), and `GET /api/v1/appointments` is a dealership schedule/admin view. A customer "my appointments" endpoint and ownership checks require authentication (OAuth2/JWT + principal-derived `customerId`); deferred.
 
 ## Known gaps / hazards
 
@@ -65,6 +66,7 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 - A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.
 - The demo video is not recorded yet; the script is ready.
 - Booking requires an existing `vehicleId`. Vehicle onboarding (add-vehicle flow) is deferred post-MVP: frontend will call an add-vehicle API and then the existing booking API; the booking API contract stays unchanged. See `DECISIONS.md` D-019.
+- The booking request intentionally has no `userId`; customer identity comes from `vehicles.customer_id`. The list endpoint is dealership-scoped, not customer-scoped, and is unauthenticated; customer self-service requires auth. See `DECISIONS.md` D-030.
 
 ## Do not re-open without new evidence
 

@@ -86,9 +86,9 @@ Base URL: `http://localhost:8080`
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/v1/appointments` | Create a booking; optional `Idempotency-Key` header |
+| `POST` | `/api/v1/appointments` | Create a booking; customer derived from `vehicleId`; optional `Idempotency-Key` header |
 | `GET` | `/api/v1/appointments/{id}` | Read one appointment |
-| `GET` | `/api/v1/appointments?dealershipId=&from=&to=` | List appointments for a dealership overlapping `[from, to)` |
+| `GET` | `/api/v1/appointments?dealershipId=&from=&to=` | List dealership schedule appointments overlapping `[from, to)`; not customer-scoped |
 | `DELETE` | `/api/v1/appointments/{id}` | Cancel (`204`; idempotent) |
 | `GET` | `/api/v1/dealerships/{dealershipId}/availability?serviceTypeId=&startTime=` | Read-only availability preview |
 
@@ -207,7 +207,7 @@ The [System Design Document](docs/system-design.md) records the full rationale, 
 - why cancellation keeps a status row rather than deleting history;
 - traded-off production concerns: vehicle onboarding, user-selected resources, production alerting, and production observability operations.
 
-Customers and vehicles are pre-registered master data for this MVP; vehicle onboarding is a deferred post-MVP API. Authentication/authorization is out of scope for the challenge.
+Customers and vehicles are pre-registered master data for this MVP; vehicle onboarding is a deferred post-MVP API. Authentication/authorization is out of scope for the challenge. Customer identity is derived from the vehicle owner (there is no `userId` in the booking body), and the list endpoint is an unauthenticated dealership schedule view rather than a customer self-service listing.
 
 ## AI Collaboration Narrative
 

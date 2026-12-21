@@ -53,6 +53,7 @@ Success `201`:
 - `400` `VALIDATION_ERROR` for missing/invalid fields.
 - `404` `NOT_FOUND` for unknown vehicle/service type/dealership IDs.
 - `vehicleId` must reference an existing vehicle. Vehicle onboarding is a deferred post-MVP feature: the frontend will call an add-vehicle API and then this booking API; the booking request contract will not change.
+- There is deliberately no `userId` in the request. The server resolves the customer from the vehicle (`vehicles.customer_id`) and returns `customerId`; with authentication, it must also verify that the vehicle belongs to the authenticated principal. Client-supplied identity would be spoofable and could disagree with vehicle ownership.
 
 ### 2. Check availability (additional UX endpoint)
 
@@ -93,6 +94,7 @@ This is an **additional user-experience endpoint**: clients may use it to show/l
 - Results are ordered by `startTime`, then id, and include all statuses.
 - Invalid window (`from >= to`) → `400 VALIDATION_ERROR`.
 - Unknown dealership simply returns an empty list.
+- **Scope:** this is a dealership schedule/admin view, not a customer "my appointments" endpoint. There is no `customerId`/`userId` filter. Authentication and a customer-scoped listing endpoint (for example `/api/v1/appointments/me` with the customer derived from the authenticated principal) are out of scope for this challenge.
 
 ### 5. Cancel an appointment
 
@@ -121,6 +123,6 @@ This is an **additional user-experience endpoint**: clients may use it to show/l
 - `traceId` is the OpenTelemetry trace id (32 hex chars) generated server-side.
 - No client `X-Request-Id` is used as a trace id.
 
-Authentication/authorization is out of scope for the challenge.
+Authentication/authorization is out of scope for the challenge. The current API is unauthenticated: do not treat the dealership list scope or vehicle ownership as a security boundary. A production API should authenticate users, derive `customerId` from the principal, validate vehicle ownership on booking, and expose a customer-scoped list alongside the dealership/admin view.
 
 Customer/vehicle onboarding is deferred post-MVP and planned as a separate feature (add-vehicle API → booking API); the current booking API contract assumes those records already exist.

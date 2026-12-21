@@ -55,6 +55,7 @@
 
 - A dealership is a single service location with service bays and technicians.
 - A vehicle belongs to one customer; a customer may own many vehicles.
+- Booking identity is derived from the vehicle owner: `BookingRequest` has no `userId`; the server resolves `vehicleId -> customer`. Authenticated ownership validation is deferred with authentication.
 - **Onboarding assumption:** customers and vehicles are pre-registered master data for the MVP. The booking API accepts an existing `vehicleId`; vehicle onboarding is a deferred post-MVP feature. Planned flow: the frontend calls an add-vehicle API, then the existing booking API; the booking API contract stays unchanged.
 - A technician may hold multiple qualifications; a service type requires one qualification.
 - Service duration comes from `service_types.duration_minutes`; `end_time = start_time + duration`.
@@ -62,7 +63,7 @@
 - Times are stored in UTC in `DATETIME(6)`; API input is ISO-8601 and may carry an offset.
 - Any start minute is accepted (e.g. 10:20); no fixed slot grid is imposed.
 - Cancelling sets `appointments.status = 'CANCELLED'`, which frees the interval.
-- Authentication and authorization are out of scope for this challenge.
+- Authentication and authorization are out of scope; current endpoints are unauthenticated. The list endpoint is a dealership schedule view, not customer-scoped; customer-specific listing requires an authenticated principal and is deferred.
 - `Idempotency-Key` is optional; when absent, each `POST` is a new booking attempt.
 
 **Out of scope**
@@ -221,6 +222,8 @@ Idempotency-Key: 8f1c2a9e-6b7d-4e3a-9f0a-1c2d3e4f5a6b
 
 The availability endpoint is an **additional user-experience endpoint** (read-only preview); a UI may use it to list available bays/technicians before the user submits. It does not reserve anything. The authoritative check happens in the booking transaction; a client receiving `409` may re-query the preview. User-selected `serviceBayId`/`technicianId` are not in the current booking contract. Authentication is out of scope; the production API would sit behind the dealership identity system (OAuth2/JWT, RBAC).
 
+**Identity and list scope.** `POST /api/v1/appointments` does not accept `userId`; the customer is derived from `vehicleId` and returned as `customerId`. This avoids trusting client-supplied identity, but the current unauthenticated API does not validate ownership against a principal. `GET /api/v1/appointments?dealershipId=&from=&to=` is a dealership schedule/admin view and is not customer-scoped; there is no `customerId` filter. A secure customer view needs authentication and a separate customer-scoped endpoint (for example `GET /api/v1/appointments/me`).
+
 ### 2.4 Application services
 
 Services are exposed as **interfaces** in `org.pct.uss.service` and implemented in `org.pct.uss.service.impl`; controllers inject the interfaces, keeping the web layer decoupled from implementations.
@@ -228,7 +231,7 @@ Services are exposed as **interfaces** in `org.pct.uss.service` and implemented 
 | Service | Responsibilities |
 |---|---|
 | **BookingService** | Outer booking use-case interface; implemented by `BookingServiceImpl`, which delegates to the generic `IdempotencyService` with `BookingIdempotencyHandler`, translates generic idempotency conflicts, records booking metrics, and emits structured event logs. |
-| **AppointmentService** | Read/list/cancel use cases: get by id, list by dealership + overlapping window, and idempotent cancellation. It does not reserve resources; `CANCELLED` frees the interval. |
+| **AppointmentService** | Read/list/cancel use cases: get by id, dealership schedule list + overlapping window, and idempotent cancellation. It does not reserve resources; `CANCELLED` frees the interval. |
 | **BookingCoreService** | Pure transactional booking core: resolve IDs/duration, select candidates, acquire locks, re-check overlap, insert the appointment. No idempotency dependency; joins the outer write transaction. |
 | **BookingIdempotencyHandler** | Booking-specific Strategy: request hash, lookup mapping, native reserve/attach, `perform` calling `BookingCoreService`, and the `onReplay` signal observed by the replay metrics aspect. |
 | **AvailabilityService** | Handles the additional read-only UX availability endpoint: find active qualified technicians and active bays at the dealership with no overlapping `CONFIRMED` appointment for the interval. Returns candidate lists. Does not lock or reserve; not part of booking correctness. |
@@ -250,7 +253,7 @@ Services are exposed as **interfaces** in `org.pct.uss.service` and implemented 
 - **Least privilege:** production DB user has only required schema privileges.
 - **PII:** not logged; only IDs and outcomes.
 - **Transport:** HTTPS terminated at the ingress/load balancer in production (out of scope locally).
-- **Authentication/authorization:** out of scope; future OAuth2/JWT + RBAC.
+- **Authentication/authorization:** out of scope; future OAuth2/JWT + RBAC. The current API is unauthenticated; customer identity is derived from the vehicle, but ownership must be validated against an authenticated principal in production. Dealership listing is not a customer-scoped view.
 
 ---
 
@@ -437,7 +440,7 @@ The data model is the foundation of the flows in this section. The central trans
    - key absent or no header → lead to the transactional write.
 5. `IdempotencyOperationExecutor` opens a `REQUIRES_NEW` write transaction.
 6. If a key is present, `BookingIdempotencyHandler.reserve(...)` reserves the `idempotency_keys` row **before resource locks** with native INSERT. A duplicate key aborts this transaction; the outer orchestrator then re-reads the winner.
-7. `BookingIdempotencyHandler.perform(...)` calls the pure `BookingCoreService` (joining the write transaction): resolve `ServiceType` → `duration_minutes`, vehicle, dealership, compute `end = start + duration`, and reject invalid/unknown IDs.
+7. `BookingIdempotencyHandler.perform(...)` calls the pure `BookingCoreService` (joining the write transaction): resolve `ServiceType` → `duration_minutes`, vehicle, dealership, compute `end = start + duration`, and reject invalid/unknown IDs. The customer is taken from `vehicle.customer`; the request has no `userId`.
 8. Availability selection: query qualified, active technicians and active bays at the dealership with no overlapping `CONFIRMED` appointment for `[start, end)`.
 9. Lock the chosen technician row, then the chosen bay row (`SELECT ... FOR UPDATE` in a fixed order — technician before bay).
 10. Re-check overlap with a **locking read** (`FOR UPDATE`) for both resources; if either is now busy, roll back and return `409`. There is no automatic server retry loop; a client may retry with the same `Idempotency-Key`.
@@ -494,7 +497,7 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 ### 3.6 Appointment read, list, and cancellation flows
 
 - `GET /api/v1/appointments/{id}` returns one appointment or `404`.
-- `GET /api/v1/appointments?dealershipId=&from=&to=` returns appointments for a dealership that overlap the half-open window `[from, to)`, ordered by start time; all statuses are included. The window must satisfy `from < to`; an unknown dealership yields an empty list.
+- `GET /api/v1/appointments?dealershipId=&from=&to=` returns dealership schedule appointments that overlap the half-open window `[from, to)`, ordered by start time; all statuses are included. The window must satisfy `from < to`; an unknown dealership yields an empty list. This is not a customer-scoped view: there is no customer filter and no authentication; a customer "my appointments" endpoint is deferred.
 - `DELETE /api/v1/appointments/{id}` sets `status = 'CANCELLED'` and returns `204`. Because availability queries only consider `CONFIRMED` appointments, the interval becomes free again. No separate reservation table exists to clean up. Cancelling an already-cancelled appointment is idempotent (`204`); a `COMPLETED` appointment returns `409`; unknown id returns `404`.
 
 ### 3.7 Concurrency and correctness
