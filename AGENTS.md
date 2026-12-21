@@ -30,7 +30,7 @@ A customer books a vehicle service at a dealership. Before confirming, the backe
 
 ```bash
 # If ~/.gradle is not writable (sandbox), point the wrapper cache somewhere writable:
-GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew test
+GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew clean test
 
 # MySQL for local run
 docker compose up -d mysql
