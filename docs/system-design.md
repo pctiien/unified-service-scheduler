@@ -25,7 +25,7 @@
 | Concurrency | Pessimistic `SELECT ... FOR UPDATE` on technician and bay rows + locking-read overlap re-check in one transaction |
 | Idempotency | Consumer-generated `Idempotency-Key` stored in `idempotency_keys` |
 | Time | UTC `DATETIME(6)`; ISO-8601 input with offset; arbitrary start minute (e.g. 10:20) |
-| Observability | Profile-aware logs (readable local console; ECS JSON in prod/Docker) + custom Micrometer metrics + Actuator health; OpenTelemetry trace context with Jaeger UI in Docker/prod (OTLP export disabled locally) |
+| Observability | Profile-aware logs (readable local console; ECS JSON in prod/Docker) + custom Micrometer metrics + Actuator health; OpenTelemetry trace context with Grafana UI (Prometheus metrics + Tempo traces) in Docker/prod (OTLP export disabled locally) |
 | GenAI / AI | Design and implementation partner; decisions verified and owned by the candidate (Section 6 and [AI Collaboration Narrative](ai-collaboration.md)) |
 
 **Contents — six sections (one per required deliverable)**
@@ -81,7 +81,7 @@
 | Correctness under concurrency | Transaction + row locks + locking-read overlap check + targeted concurrency tests |
 | Low-latency availability reads/writes | Indexed overlap queries on `appointments` |
 | Maintainability | Clear layering, small application services, error contract, Flyway migrations |
-| Observability | Profile-aware logs (local console text, prod ECS JSON), custom Micrometer metrics, Actuator health, OpenTelemetry trace context, Jaeger trace UI in Docker/prod; collector export disabled locally |
+| Observability | Profile-aware logs (local console text, prod ECS JSON), custom Micrometer metrics, Actuator health, OpenTelemetry trace context, Grafana UI (Prometheus metrics + Tempo traces) in Docker/prod; collector export disabled locally |
 | Scalability | Stateless HTTP app; horizontal scaling; database as the consistency bottleneck |
 | Reliability | Idempotent retries, explicit 409/400 semantics, short transactions; no automatic server retry loop |
 
@@ -98,12 +98,14 @@ The system is a layered modular monolith. Requests arrive from a client over HTT
 ```
 Docker Compose
 ├── mysql:8 (data volume + healthcheck)
-├── jaeger (all-in-one, UI :16686)
+├── tempo (OTLP trace receiver/storage)
+├── prometheus (scrapes app:8080/actuator/prometheus)
+├── grafana (UI :3000, Prometheus + Tempo datasources)
 └── app (Java 21, Spring Boot 4) -- JDBC --> mysql
        ├── /api/v1/**
        ├── /actuator/health, /actuator/info, /actuator/prometheus
        ├── /swagger-ui, /v3/api-docs
-       └── OTLP traces --> jaeger:4318
+       └── OTLP traces --> tempo:4318
 ```
 
 - The application is **stateless**; multiple instances can run behind a load balancer. Correctness is enforced in the shared database.
@@ -178,7 +180,7 @@ Docker Compose
 | **Repository layer** | Spring Data JPA repositories plus native/JPQL queries for overlap, availability candidates, and locking reads. |
 | **MySQL 8** | System of record for appointments, resources, customers, vehicles, service types, and idempotency keys. InnoDB row locks implement concurrency control. Schema/ERD and the field-level data dictionary are in §3.1–§3.2. |
 | **Flyway** | Versioned schema migrations and seed data (`V1__schema.sql`, `V2__seed_reference.sql`, `V3__seed_demo.sql`, `V4__access_pattern_indexes.sql`). |
-| **Observability components** | Actuator health/info/prometheus, custom Micrometer metrics; profile-aware logging (readable console locally, ECS JSON in prod/Docker); OpenTelemetry trace context generating `traceId`/`spanId` for logs and the error envelope; Jaeger UI in Docker/prod (OTLP export disabled locally); details in Section 5. |
+| **Observability components** | Actuator health/info/prometheus, custom Micrometer metrics; profile-aware logging (readable console locally, ECS JSON in prod/Docker); OpenTelemetry trace context generating `traceId`/`spanId` for logs and the error envelope; Grafana UI (Prometheus metrics + Tempo traces) in Docker/prod (OTLP export disabled locally); details in Section 5. |
 | **Docker Compose** | Local runnable environment: MySQL 8 + application container with health checks. |
 
 ### 2.3 REST API surface (controller contract)
@@ -561,7 +563,7 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 | **MySQL 8** | System of record | ACID transactions and InnoDB row locks; familiar operational profile; Docker image. Trade-off: no exclusion constraints |
 | **Flyway** | Schema migrations & seed | Versioned, repeatable schema evolution; reference/demo data as migrations; same migrations run in tests |
 | **springdoc-openapi 3.x** | API contract | Generates OpenAPI 3 spec and Swagger UI from code; version 3.3.0 targets Spring Boot 4.2.x |
-| **Micrometer + Spring Boot Actuator + OpenTelemetry + Jaeger** | Observability | Metrics, health, info, Prometheus scraping; OTel trace context generates `traceId`/`spanId`; Docker/prod exports OTLP traces to Jaeger (local export disabled) |
+| **Micrometer + Spring Boot Actuator + OpenTelemetry + Prometheus + Tempo + Grafana** | Observability | Metrics, health, info, Prometheus scraping; OTel trace context generates `traceId`/`spanId`; Docker/prod exports OTLP traces to Tempo; Grafana provides metrics + traces UI |
 | **JUnit 5 + AssertJ + Mockito** | Test framework | Standard Java testing stack; expressive assertions; Mockito for unit-level collaboration tests |
 | **Testcontainers 2.x (MySQL)** | Integration tests | Real MySQL 8 in tests (not H2), exercising InnoDB locking behaviour; modules `testcontainers-mysql` + `testcontainers-junit-jupiter` |
 | **Gradle 9.9.4 (wrapper)** | Build/dependency management | Reproducible build via wrapper; first-class Spring Boot Gradle plugin; CI-friendly |
@@ -646,8 +648,8 @@ Metrics are recorded by `MetricsAspect` AOP advice; service and handler logic ha
 - **Trace generation:** Spring Boot's OpenTelemetry tracing starter generates `traceId`/`spanId` at the server entry point. These IDs are placed in MDC and used for log correlation and the error envelope.
 - **Not client-supplied:** the backend does not use a client `X-Request-Id` as `traceId`. A browser/mobile client may send a `traceparent` only if it is itself instrumented; otherwise the server creates the trace. A client correlation id is a separate concern and is not trusted as a trace id.
 - **Propagation:** W3C `traceparent` context is propagated to downstream services, so a distributed call chain shares one trace.
-- **Export:** the `prod`/Docker profile exports OTLP traces to Jaeger (`http://jaeger:4318/v1/traces`); the local profile keeps tracing export disabled. Metrics use `/actuator/prometheus`; log OTLP export is disabled. Sampling is set to 1.0 for the demo.
-- Jaeger UI is available at `http://localhost:16686` in the Docker demo. Current trace depth is the HTTP server span; custom child spans for internal phases are future work.
+- **Export:** the `prod`/Docker profile exports OTLP traces to Tempo (`http://tempo:4318/v1/traces`); the local profile keeps tracing export disabled. Prometheus scrapes `/actuator/prometheus`; Grafana visualizes metrics and traces. Log OTLP export is disabled. Sampling is set to 1.0 for the demo.
+- Grafana is available at `http://localhost:3000` in the Docker demo (Prometheus and Tempo data sources provisioned). Current trace depth is the HTTP server span; custom child spans for internal phases are future work.
 
 ### 5.5 Dashboards and alerts (production readiness)
 
@@ -662,7 +664,7 @@ Metrics are recorded by `MetricsAspect` AOP advice; service and handler logic ha
 | Structured JSON logs | Implemented in `prod` profile (Docker); `local` profile uses readable console logs; `traceId`/`spanId` from MDC |
 | Micrometer metrics | Implemented — custom booking/availability/replay metrics; Prometheus endpoint tested |
 | Actuator health/prometheus | Implemented and covered by integration/manual checks |
-| Tracing | OpenTelemetry trace context active; OTLP exports to Jaeger in Docker/prod; local export disabled |
+| Tracing | OpenTelemetry trace context active; OTLP exports to Tempo and Grafana/dashboard UI in Docker/prod; local export disabled |
 | Dashboards/alerts | Documented only (future) |
 
 ---

@@ -48,7 +48,7 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
 - **Repositories** (`repository`): Spring Data JPA; custom JPQL for availability and pessimistic locks.
 - **MySQL 8** is the system of record; InnoDB row locks provide the concurrency guarantee.
 - **Flyway** owns the schema and reference/demo seed.
-- **Observability**: Actuator health/prometheus, custom Micrometer metrics, profile-aware logs (readable local console, ECS JSON in prod/Docker), OpenTelemetry trace context, Jaeger trace UI in Docker/prod.
+- **Observability**: Actuator health/prometheus, custom Micrometer metrics, profile-aware logs (readable local console, ECS JSON in prod/Docker), OpenTelemetry trace context, Grafana UI (Prometheus metrics + Tempo traces) in Docker/prod.
 
 ## Booking flow (happy path)
 
@@ -110,7 +110,7 @@ Operational commands and curl checks are in [docs/observability.md](../observabi
 
 - **Metrics**: AOP (`MetricsAspect`) records booking outcomes + duration, availability requests + duration, and idempotent replay count around `@TrackBooking` / `@TrackAvailability` / `@TrackIdempotentReplay` methods. `AppointmentMetrics` is the thin registry wrapper; `IdempotencyHandler.onReplay` is the replay signal. Tags are low-cardinality (`outcome`, `available`). `/actuator/prometheus` exposes the metrics.
 - **Logging profiles**: `local` uses a readable console pattern with `traceId`/`spanId`; `prod` (used by Docker Compose) uses Spring Boot ECS JSON (`logging.structured.format.console=ecs`). OTel `traceId`/`spanId` are included from MDC. Key events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation.
-- **Tracing/export**: OpenTelemetry trace context is active; the `prod` profile exports OTLP traces to Jaeger (`http://localhost:16686`) in Docker Compose. The `local` profile leaves export disabled. Current trace depth is the HTTP server span.
+- **Tracing/export**: OpenTelemetry trace context is active; the `prod` profile exports OTLP traces to Tempo, viewed through Grafana (`http://localhost:3000`) in Docker Compose. Prometheus scrapes `/actuator/prometheus`; Grafana provides a metrics dashboard. The `local` profile leaves trace export disabled. Current trace depth is the HTTP server span.
 - **Health**: `/actuator/health` includes DB health; no customer PII or raw request bodies are logged.
 
 ## Time handling
@@ -146,7 +146,7 @@ Boot 4 notes: use `spring-boot-starter-webmvc` (not deprecated `starter-web`); J
 Operational commands and curl checks are in [docs/observability.md](../observability.md).
 
 - OTel trace context creates `traceId`/`spanId`; they are in MDC and used for logs/error envelope.
-- OTLP export is disabled locally; Docker/prod exports traces to Jaeger. Metrics remain Prometheus-based.
+- OTLP export is disabled locally; Docker/prod exports traces to Tempo, visualized with Prometheus metrics in Grafana.
 - Actuator exposes `health`, `info`, `prometheus`.
 - Custom metrics and profile-aware structured logging are implemented.
 

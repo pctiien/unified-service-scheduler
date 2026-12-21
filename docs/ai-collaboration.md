@@ -80,7 +80,7 @@ Logging remains in the service layer for now because event content is part of th
 - `hibernate.jdbc.time_zone` must not be set with UTC `LocalDateTime` in this setup.
 - Duplicate-key handling requires a non-transactional outer orchestrator; annotating the orchestrator itself would make the rollback/re-read flow impossible.
 - Metrics must be observable through `/actuator/prometheus`; `ObservabilityIntegrationTest` verifies metric names and outcome labels after real API calls.
-- In the `prod`/Docker profile, structured logs are ECS JSON and carry OpenTelemetry `traceId`/`spanId` from MDC; the `local` profile uses readable console logs. The `prod` profile exports OTLP traces to Jaeger, available at `http://localhost:16686` in the Docker demo.
+- In the `prod`/Docker profile, structured logs are ECS JSON and carry OpenTelemetry `traceId`/`spanId` from MDC; the `local` profile uses readable console logs. The `prod` profile exports OTLP traces to Tempo; Grafana (with Prometheus metrics and Tempo traces) is available at `http://localhost:3000` in the Docker demo.
 
 ## 5. Examples of AI proposals that were corrected
 

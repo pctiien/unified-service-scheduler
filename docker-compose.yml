@@ -17,13 +17,45 @@ services:
     volumes:
       - uss-mysql-data:/var/lib/mysql
 
-  jaeger:
-    image: jaegertracing/all-in-one:1.65.0
-    container_name: uss-jaeger
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
+  tempo:
+    image: grafana/tempo:2.7.0
+    container_name: uss-tempo
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./infra/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - uss-tempo-data:/var/tempo
+
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    container_name: uss-prometheus
+    depends_on:
+      app:
+        condition: service_started
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - uss-prometheus-data:/prometheus
     ports:
-      - "16686:16686"
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    container_name: uss-grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+      tempo:
+        condition: service_started
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/uss-overview.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - uss-grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
 
   app:
     build:
@@ -33,7 +65,7 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-      jaeger:
+      tempo:
         condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: prod
@@ -51,3 +83,6 @@ services:
 
 volumes:
   uss-mysql-data:
+  uss-tempo-data:
+  uss-prometheus-data:
+  uss-grafana-data:

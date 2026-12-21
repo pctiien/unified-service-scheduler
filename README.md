@@ -10,7 +10,7 @@ A customer requests a service appointment for a vehicle, service type, dealershi
 - **Real-time availability preview** for qualified technicians and free service bays.
 - **Idempotent booking** with an optional client-generated `Idempotency-Key`.
 - **Appointment read/list/cancel** APIs; cancellation frees the interval.
-- **Observability**: Micrometer metrics recorded by AOP, profile-aware logs (readable console locally; ECS JSON in prod/Docker), Actuator health, OpenTelemetry trace IDs, and Jaeger trace UI in Docker.
+- **Observability**: Micrometer metrics recorded by AOP, profile-aware logs (readable console locally; ECS JSON in prod/Docker), Actuator health, OpenTelemetry trace IDs, and Grafana UI with Prometheus metrics and Tempo traces in Docker.
 - **MySQL 8 + Flyway** schema, reference data, and demo seed.
 - **88 automated tests** against a real MySQL 8 Testcontainer.
 
@@ -52,8 +52,10 @@ This starts MySQL 8 and the application. The app runs with the `prod` Spring pro
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 - OpenAPI: `http://localhost:8080/v3/api-docs`
 - Health: `http://localhost:8080/actuator/health`
-- Prometheus metrics: `http://localhost:8080/actuator/prometheus`
-- Jaeger UI: `http://localhost:16686`
+- Prometheus metrics endpoint: `http://localhost:8080/actuator/prometheus`
+- Prometheus UI: `http://localhost:9090`
+- Grafana UI: `http://localhost:3000` (`admin` / `admin`) — metrics + traces
+- Tempo traces are queried by Grafana (internal OTLP receiver at `tempo:4318`)
 
 Stop and remove the demo database volume:
 
@@ -173,7 +175,7 @@ See the [Observability Guide](docs/observability.md) for metric catalog, curl ch
 - **Metrics:** `appointments.bookings` (outcome tag), `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, and `appointments.idempotent.replays`. Metrics are recorded by `MetricsAspect` AOP advice around annotated service/handler methods, not by business logic.
 - **Logs by profile:** the default profile is `local` (readable console pattern with `traceId`/`spanId`); `prod` (used by Docker Compose) uses ECS JSON. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
 - **Health/Actuator:** `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
-- **Tracing:** OpenTelemetry trace context is active. The `prod`/Docker profile exports OTLP traces to Jaeger (`http://localhost:16686`); the `local` profile leaves export disabled.
+- **Tracing:** OpenTelemetry trace context is active. The `prod`/Docker profile exports OTLP traces to Tempo, viewed in Grafana (`http://localhost:3000`); the `local` profile leaves export disabled.
 
 ## Project structure
 
@@ -190,6 +192,7 @@ src/main/java/org/pct/uss
 └── service/impl          booking, appointment, availability, idempotency services
 src/main/resources/db/migration   Flyway schema, seed, and access-pattern indexes
 src/test/java/org/pct/uss         unit, integration, and API tests
+infra/                            Tempo, Prometheus, and Grafana provisioning
 docs/context                      compact AI/engineering context pack
 docs/                            architecture, ERD, design document, demo script
 ```
@@ -202,7 +205,7 @@ The [System Design Document](docs/system-design.md) records the full rationale, 
 - why no slot-allocation table or Redis correctness lock is used;
 - why `Idempotency-Key` is client-generated and stored with native SQL;
 - why cancellation keeps a status row rather than deleting history;
-- traded-off production concerns: vehicle onboarding, user-selected resources, dashboards/alerts, and production collector/back-end operations.
+- traded-off production concerns: vehicle onboarding, user-selected resources, production alerting, and production observability operations.
 
 Customers and vehicles are pre-registered master data for this MVP; vehicle onboarding is a deferred post-MVP API. Authentication/authorization is out of scope for the challenge.
 
