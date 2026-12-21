@@ -167,6 +167,8 @@ See [Testing and verification](docs/context/TESTING.md) and the scripts under `s
 
 ## Observability
 
+See the [Observability Guide](docs/observability.md) for metric catalog, curl checks, log correlation, and trace-ID troubleshooting.
+
 - **Metrics:** `appointments.bookings` (outcome tag), `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, and `appointments.idempotent.replays`. Metrics are recorded by `MetricsAspect` AOP advice around annotated service/handler methods, not by business logic.
 - **Logs by profile:** the default profile is `local` (readable console pattern with `traceId`/`spanId`); `prod` (used by Docker Compose) uses ECS JSON. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
 - **Health/Actuator:** `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
@@ -212,6 +214,7 @@ This implementation was developed with an AI coding agent as a design partner, i
 - [System Design Document](docs/system-design.md)
 - [AI Collaboration Narrative](docs/ai-collaboration.md)
 - [Demo Script](docs/demo-script.md)
+- [Observability Guide](docs/observability.md)
 - [Architecture diagram](docs/architecture.png)
 - [ERD](docs/erd.png)
 - [API decision notes](docs/context/API.md)

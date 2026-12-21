@@ -609,6 +609,8 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 
 ## 5. Observability Strategy
 
+> Operational commands, metric catalog, curl checks, and trace-ID correlation are in the [Observability Guide](observability.md).
+
 ### 5.1 Logging
 
 - **Profile-aware console logs:** the `local` profile uses a readable pattern with `traceId`/`spanId`; the `prod` profile (used by Docker Compose) enables Spring Boot ECS JSON via `logging.structured.format.console=ecs`. ECS output is one JSON object per line with timestamp, log level, logger, service name, message, and MDC fields.
