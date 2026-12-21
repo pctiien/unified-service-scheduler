@@ -1,0 +1,511 @@
+{
+  "info": {
+    "name": "Unified Service Scheduler — API",
+    "description": "Keyloop Scenario A — Unified Service Scheduler backend.\n\nImport this collection into Postman and run requests in order.\nCollection variables use the seed data: vehicle 1, service type 2, dealership 1.\n\nImportant:\n- Run the folder in this order: Availability → Appointments → Actuator.\n- The Book request generates a fresh `idempotencyKey` on each execution; `startTime` stays fixed. A full run cancels the appointment at the end, so it can be rerun. If a run stops early, change `startTime` or reset the Compose MySQL volume.\n- `appointmentId` is filled automatically by the Book request test script.\n- Base URL defaults to http://localhost:8080.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "vehicleId",
+      "value": "1"
+    },
+    {
+      "key": "serviceTypeId",
+      "value": "2"
+    },
+    {
+      "key": "dealershipId",
+      "value": "1"
+    },
+    {
+      "key": "startTime",
+      "value": "2027-05-10T03:20:00Z"
+    },
+    {
+      "key": "conflictStartTime",
+      "value": "2027-05-10T04:00:00Z"
+    },
+    {
+      "key": "listFrom",
+      "value": "2027-05-10T04:00:00Z"
+    },
+    {
+      "key": "listTo",
+      "value": "2027-05-10T05:30:00Z"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "postman-demo-key-1"
+    },
+    {
+      "key": "appointmentId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Availability",
+      "item": [
+        {
+          "name": "Check availability",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dealerships/{{dealershipId}}/availability?serviceTypeId={{serviceTypeId}}&startTime={{startTime}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dealerships",
+                "{{dealershipId}}",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "serviceTypeId",
+                  "value": "{{serviceTypeId}}"
+                },
+                {
+                  "key": "startTime",
+                  "value": "{{startTime}}"
+                }
+              ]
+            },
+            "description": "Read-only availability preview for the seeded dealership/service type."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"availability payload\", () => { const b = pm.response.json(); pm.expect(b.available).to.be.a(\"boolean\"); pm.expect(b.requiredDurationMinutes).to.be.a(\"number\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Appointments",
+      "item": [
+        {
+          "name": "1. Book appointment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments"
+              ]
+            },
+            "description": "Creates one appointment. The test script stores the returned id in appointmentId.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": {{vehicleId}},\n  \"serviceTypeId\": {{serviceTypeId}},\n  \"dealershipId\": {{dealershipId}},\n  \"startTime\": \"{{startTime}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"idempotencyKey\", \"postman-\" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const created = pm.response.json();",
+                  "pm.test(\"appointment id returned\", () => pm.expect(created.id).to.be.a(\"number\"));",
+                  "pm.test(\"status CONFIRMED\", () => pm.expect(created.status).to.eql(\"CONFIRMED\"));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set(\"appointmentId\", String(created.id)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Replay same key + payload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments"
+              ]
+            },
+            "description": "Sends the same Idempotency-Key and payload again; the API must return the stored appointment.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": {{vehicleId}},\n  \"serviceTypeId\": {{serviceTypeId}},\n  \"dealershipId\": {{dealershipId}},\n  \"startTime\": \"{{startTime}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created replay\", () => pm.response.to.have.status(201));",
+                  "const replayed = pm.response.json();",
+                  "pm.test(\"same appointment id\", () => { const id = pm.collectionVariables.get(\"appointmentId\"); if (id) { pm.expect(String(replayed.id)).to.eql(id); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Idempotency conflict — same key, different payload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments"
+              ]
+            },
+            "description": "Uses the same key with a different startTime; expects 409 APPOINTMENT_CONFLICT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": {{vehicleId}},\n  \"serviceTypeId\": {{serviceTypeId}},\n  \"dealershipId\": {{dealershipId}},\n  \"startTime\": \"{{conflictStartTime}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 Conflict\", () => pm.response.to.have.status(409));",
+                  "const conflict = pm.response.json();",
+                  "pm.test(\"error code\", () => pm.expect(conflict.code).to.eql(\"APPOINTMENT_CONFLICT\"));",
+                  "pm.test(\"traceId is 32 hex chars\", () => pm.expect(conflict.traceId).to.match(/^[0-9a-f]{32}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Get appointment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments",
+                "{{appointmentId}}"
+              ]
+            },
+            "description": "Reads the appointment created in step 1."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const appointment = pm.response.json();",
+                  "pm.test(\"matches booked id\", () => { const id = pm.collectionVariables.get(\"appointmentId\"); if (id) { pm.expect(String(appointment.id)).to.eql(id); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. List appointments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments?dealershipId={{dealershipId}}&from={{listFrom}}&to={{listTo}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments"
+              ],
+              "query": [
+                {
+                  "key": "dealershipId",
+                  "value": "{{dealershipId}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{listFrom}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{listTo}}"
+                }
+              ]
+            },
+            "description": "Lists appointments whose interval overlaps [listFrom, listTo), ordered by start time."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"list payload\", () => pm.expect(Array.isArray(list)).to.be.true);",
+                  "pm.test(\"contains booked appointment\", () => { const id = pm.collectionVariables.get(\"appointmentId\"); if (id) { pm.expect(list.some(item => String(item.id) === id)).to.be.true; } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Cancel appointment",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments",
+                "{{appointmentId}}"
+              ]
+            },
+            "description": "Cancels the appointment; the interval should be free afterwards."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Cancel again — idempotent",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments",
+                "{{appointmentId}}"
+              ]
+            },
+            "description": "A repeated DELETE returns 204 and leaves the status CANCELLED."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content idempotent\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Actuator",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/prometheus",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "prometheus"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"appointment metrics present\", () => pm.expect(pm.response.text()).to.include(\"appointments_\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI document",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v3/api-docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"OpenAPI document\", () => pm.expect(pm.response.json().openapi).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -542,7 +542,7 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 | **Integration tests (Testcontainers MySQL)** | Repository queries, Flyway migrations, booking happy path, bay busy → 409, technician busy → 409, unqualified technician excluded, read/list/cancel endpoints, cancellation frees the interval, cancellation of completed → 409, idempotent retry returns same appointment, idempotency mismatch → 409, back-to-back appointments allowed, Prometheus metrics exposure |
 | **Concurrency tests** | 20-thread different-request booking for the same technician/bay interval: exactly one succeeds, the other 19 conflict, and one appointment exists. A two-thread same-key idempotency test creates one appointment and one idempotency record. Sequential overlapping requests return 409. |
 | **Web/API tests (MockMvc)** | Request validation, status codes, error envelope, `Idempotency-Key` handling, list window semantics, API contract shape |
-| **Manual** | cURL harness / OpenAPI UI for the demo video; structured ECS logs and Prometheus metrics inspected locally |
+| **Manual** | cURL harness / Postman collection / OpenAPI UI for the demo video; structured ECS logs and Grafana metrics/traces inspected locally |
 
 - Current suite: **88 tests, 0 failures** (23 API/integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).
 - Coverage report: not generated for this challenge; tests focus on business rules, orchestration, and the real MySQL transaction/locking path.

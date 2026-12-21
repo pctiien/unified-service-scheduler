@@ -92,6 +92,8 @@ Base URL: `http://localhost:8080`
 | `DELETE` | `/api/v1/appointments/{id}` | Cancel (`204`; idempotent) |
 | `GET` | `/api/v1/dealerships/{dealershipId}/availability?serviceTypeId=&startTime=` | Read-only availability preview |
 
+Import the [Postman collection](docs/postman/unified-service-scheduler.postman_collection.json) to exercise availability, booking, idempotent replay/conflict, read/list/cancel, and Actuator endpoints.
+
 Request times use ISO-8601 with an offset; responses use UTC `Instant` strings. Error responses use:
 
 ```json
@@ -219,6 +221,7 @@ This implementation was developed with an AI coding agent as a design partner, i
 - [AI Collaboration Narrative](docs/ai-collaboration.md)
 - [Demo Script](docs/demo-script.md)
 - [Observability Guide](docs/observability.md)
+- [Postman collection](docs/postman/unified-service-scheduler.postman_collection.json)
 - [Architecture diagram](docs/architecture.png)
 - [ERD](docs/erd.png)
 - [API decision notes](docs/context/API.md)
