@@ -20,11 +20,12 @@ curl http://localhost:8080/v3/api-docs
 - Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
 - The default profile is `local` (readable console logs); Docker Compose sets `prod`, which enables ECS JSON logs.
 
-## Current tests (snapshot: 87 total, 0 failures)
+## Current tests (snapshot: 88 total, 0 failures)
 
 | Test class | Count | What it covers |
 |---|---:|---|
 | `AppointmentApiIntegrationTest` | 7 | GET by id, 404, list overlap/order/status, invalid window, cancel frees interval and is idempotent, unknown cancel, completed cancel |
+| `BookingConcurrencyIntegrationTest` | 1 | 20 different requests for the same technician/bay interval: exactly one booking, 19 conflicts, one row |
 | `BookingApiIntegrationTest` | 8 | POST happy path + UTC DB regression, back-to-back, overlapping → 409, all bays busy → 409, validation → 400, unknown vehicle → 404, availability response, server-generated traceId |
 | `IdempotencyIntegrationTest` | 6 | Replay, payload mismatch, invalid key, failed-booking rollback/retry, duplicate PK, concurrent same-key |
 | `ObservabilityIntegrationTest` | 1 | AOP-recorded booking/replay/availability metrics + outcome labels exposed on `/actuator/prometheus` |
@@ -57,12 +58,11 @@ curl http://localhost:8080/v3/api-docs
 - `IdempotencyIntegrationTest` uses the real MySQL container; the concurrent-same-key test calls `BookingService.book` from two threads and asserts one appointment / one key.
 - Unit tests follow Given-When-Then: method names use `given..._when..._then...` and bodies use explicit `// given`, `// when`, `// then` sections; exception tests capture with `catchThrowable`.
 - Observability tests use `SimpleMeterRegistry` to verify metric names/tags; `ObservabilityIntegrationTest` checks the Prometheus endpoint after a real booking, replay, availability request, and conflict. Metrics are recorded by `MetricsAspect` AOP advice; service and handler unit tests do not assert metrics.
-- Logging is profile-aware: `application-local.yaml` sets a readable console pattern, `application-prod.yaml` sets `logging.structured.format.console=ecs`; both include OTel `traceId`/`spanId` from MDC. OTLP export remains disabled locally.
+- Logging is profile-aware: `application-local.yaml` sets a readable console pattern, `application-prod.yaml` sets `logging.structured.format.console=ecs`; both include OTel `traceId`/`spanId` from MDC. The prod profile also exports OTLP traces to Jaeger; local export remains disabled.
 - Gradle `testLogging` prints each passed/skipped/failed test to the console.
 
 ## Still planned
 
-- A true multi-threaded **concurrency test** (many simultaneous bookings for the same interval; exactly one success) — scheduled for D3.
 - Structured-log output assertions (metrics are covered; log JSON shape is manually verified).
 
 ## Do not

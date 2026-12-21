@@ -36,6 +36,9 @@
 
 | D-027 | Observability uses low-cardinality Micrometer counters/timers (`appointments.bookings`, `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, `appointments.idempotent.replays`) recorded by `MetricsAspect` AOP advice around `@TrackBooking` / `@TrackAvailability` / `@TrackIdempotentReplay`; profile-aware logging: readable console in `local`, ECS JSON in `prod` (Docker Compose), with MDC `traceId`/`spanId`. The `onReplay` handler hook remains the replay signal; the aspect records the metric | Metrics stay out of service/handler logic; AOP owns timing/outcome mapping; ECS JSON gives structured logs without a custom encoder. The hook is needed because generic idempotency must signal replay, while the aspect owns the metric |
 
+| D-028 | Add a true double-booking concurrency test: 20 independent requests (no idempotency key) for the same technician/bay interval; assert exactly one success, 19 conflicts, one appointment row | The concurrency guarantee is central to the scenario; a same-key idempotency test alone does not prove independent requests cannot double-book. The test exercises the real MySQL lock/recheck path |
+| D-029 | Enable OTLP trace export in the `prod` profile and add Jaeger all-in-one to Docker Compose; keep OTLP disabled in `local` | Provides a real trace UI for the demo without requiring a collector for local development. Metrics remain on Prometheus and logs remain profile-aware. Jaeger shows the HTTP server span; deeper custom spans are future work |
+
 ## Rejected alternatives / approaches
 
 - **`appointment_slots` bucket table** — fixed 15-minute grid, write amplification, extra code; not compatible with arbitrary start minutes.

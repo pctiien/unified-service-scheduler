@@ -80,7 +80,7 @@ Logging remains in the service layer for now because event content is part of th
 - `hibernate.jdbc.time_zone` must not be set with UTC `LocalDateTime` in this setup.
 - Duplicate-key handling requires a non-transactional outer orchestrator; annotating the orchestrator itself would make the rollback/re-read flow impossible.
 - Metrics must be observable through `/actuator/prometheus`; `ObservabilityIntegrationTest` verifies metric names and outcome labels after real API calls.
-- In the `prod`/Docker profile, structured logs are ECS JSON and carry OpenTelemetry `traceId`/`spanId` from MDC; the `local` profile uses readable console logs.
+- In the `prod`/Docker profile, structured logs are ECS JSON and carry OpenTelemetry `traceId`/`spanId` from MDC; the `local` profile uses readable console logs. The `prod` profile exports OTLP traces to Jaeger, available at `http://localhost:16686` in the Docker demo.
 
 ## 5. Examples of AI proposals that were corrected
 
@@ -94,13 +94,12 @@ Logging remains in the service layer for now because event content is part of th
 
 ## 6. Verification and current limits
 
-The current suite has **87 automated tests and 0 failures**. It includes unit tests, MockMvc API tests, real MySQL integration tests, a two-thread same-key booking test, a duplicate-key/retry test, appointment read/list/cancel tests, and Prometheus metric assertions.
+The current suite has **88 automated tests and 0 failures**. It includes unit tests, MockMvc API tests, real MySQL integration tests, a 20-thread different-request double-booking test, a two-thread same-key booking test, a duplicate-key/retry test, appointment read/list/cancel tests, and Prometheus metric assertions.
 
 Known limits are documented in the design and context docs:
 
-- A many-thread, different-request double-booking stress test remains future work.
 - No coverage report is generated for the challenge.
-- Authentication/authorization, vehicle onboarding, user-selected resources, dashboards/alerts, and production OTLP export are future work.
+- Authentication/authorization, vehicle onboarding, user-selected resources, dashboards/alerts, deeper custom child spans, and production collector operations are future work.
 - AI-generated code was reviewed and tested, but the human owner remains responsible for every decision and for the final submission.
 
 ## 7. Evidence

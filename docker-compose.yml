@@ -17,6 +17,14 @@ services:
     volumes:
       - uss-mysql-data:/var/lib/mysql
 
+  jaeger:
+    image: jaegertracing/all-in-one:1.65.0
+    container_name: uss-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+
   app:
     build:
       context: .
@@ -25,6 +33,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:mysql://mysql:3306/uss?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC

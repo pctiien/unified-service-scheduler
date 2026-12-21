@@ -7,7 +7,7 @@
 |---|---|
 | Author | Phan Công Tiên |
 | Role | Software Engineer (Backend) |
-| Status | Implemented — D1–D3 complete, 87 automated tests |
+| Status | Implemented — D1–D3 complete, 88 automated tests |
 | Date | 2026-12-21 |
 | Repository | [github.com/pctiien/unified-service-scheduler](https://github.com/pctiien/unified-service-scheduler) |
 | Video walkthrough | See [demo script](demo-script.md); recording to be added |
@@ -25,7 +25,7 @@
 | Concurrency | Pessimistic `SELECT ... FOR UPDATE` on technician and bay rows + locking-read overlap re-check in one transaction |
 | Idempotency | Consumer-generated `Idempotency-Key` stored in `idempotency_keys` |
 | Time | UTC `DATETIME(6)`; ISO-8601 input with offset; arbitrary start minute (e.g. 10:20) |
-| Observability | Profile-aware logs (readable local console; ECS JSON in prod/Docker) + custom Micrometer metrics + Actuator health; OpenTelemetry trace context (server-generated traceId, OTLP export disabled locally) |
+| Observability | Profile-aware logs (readable local console; ECS JSON in prod/Docker) + custom Micrometer metrics + Actuator health; OpenTelemetry trace context with Jaeger UI in Docker/prod (OTLP export disabled locally) |
 | GenAI / AI | Design and implementation partner; decisions verified and owned by the candidate (Section 6 and [AI Collaboration Narrative](ai-collaboration.md)) |
 
 **Contents — six sections (one per required deliverable)**
@@ -81,7 +81,7 @@
 | Correctness under concurrency | Transaction + row locks + locking-read overlap check + targeted concurrency tests |
 | Low-latency availability reads/writes | Indexed overlap queries on `appointments` |
 | Maintainability | Clear layering, small application services, error contract, Flyway migrations |
-| Observability | Profile-aware logs (local console text, prod ECS JSON), custom Micrometer metrics, Actuator health, OpenTelemetry trace context; collector export disabled locally |
+| Observability | Profile-aware logs (local console text, prod ECS JSON), custom Micrometer metrics, Actuator health, OpenTelemetry trace context, Jaeger trace UI in Docker/prod; collector export disabled locally |
 | Scalability | Stateless HTTP app; horizontal scaling; database as the consistency bottleneck |
 | Reliability | Idempotent retries, explicit 409/400 semantics, short transactions; no automatic server retry loop |
 
@@ -98,10 +98,12 @@ The system is a layered modular monolith. Requests arrive from a client over HTT
 ```
 Docker Compose
 ├── mysql:8 (data volume + healthcheck)
+├── jaeger (all-in-one, UI :16686)
 └── app (Java 21, Spring Boot 4) -- JDBC --> mysql
        ├── /api/v1/**
        ├── /actuator/health, /actuator/info, /actuator/prometheus
-       └── /swagger-ui, /v3/api-docs
+       ├── /swagger-ui, /v3/api-docs
+       └── OTLP traces --> jaeger:4318
 ```
 
 - The application is **stateless**; multiple instances can run behind a load balancer. Correctness is enforced in the shared database.
@@ -176,7 +178,7 @@ Docker Compose
 | **Repository layer** | Spring Data JPA repositories plus native/JPQL queries for overlap, availability candidates, and locking reads. |
 | **MySQL 8** | System of record for appointments, resources, customers, vehicles, service types, and idempotency keys. InnoDB row locks implement concurrency control. Schema/ERD and the field-level data dictionary are in §3.1–§3.2. |
 | **Flyway** | Versioned schema migrations and seed data (`V1__schema.sql`, `V2__seed_reference.sql`, `V3__seed_demo.sql`, `V4__access_pattern_indexes.sql`). |
-| **Observability components** | Actuator health/info/prometheus, custom Micrometer metrics; profile-aware logging (readable console locally, ECS JSON in prod/Docker); OpenTelemetry trace context generating `traceId`/`spanId` for logs and the error envelope (OTLP export disabled locally); details in Section 5. |
+| **Observability components** | Actuator health/info/prometheus, custom Micrometer metrics; profile-aware logging (readable console locally, ECS JSON in prod/Docker); OpenTelemetry trace context generating `traceId`/`spanId` for logs and the error envelope; Jaeger UI in Docker/prod (OTLP export disabled locally); details in Section 5. |
 | **Docker Compose** | Local runnable environment: MySQL 8 + application container with health checks. |
 
 ### 2.3 REST API surface (controller contract)
@@ -536,13 +538,13 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 |---|---|
 | **Unit tests** | Half-open overlap predicate (back-to-back, arbitrary minutes such as 10:20), duration calculation, qualification matching, status rules, idempotency request hashing |
 | **Integration tests (Testcontainers MySQL)** | Repository queries, Flyway migrations, booking happy path, bay busy → 409, technician busy → 409, unqualified technician excluded, read/list/cancel endpoints, cancellation frees the interval, cancellation of completed → 409, idempotent retry returns same appointment, idempotency mismatch → 409, back-to-back appointments allowed, Prometheus metrics exposure |
-| **Concurrency tests** | Two-thread concurrent same-key booking creates exactly one appointment and one idempotency record; sequential overlapping requests return 409. A separate many-thread different-request double-booking stress test remains future work. |
+| **Concurrency tests** | 20-thread different-request booking for the same technician/bay interval: exactly one succeeds, the other 19 conflict, and one appointment exists. A two-thread same-key idempotency test creates one appointment and one idempotency record. Sequential overlapping requests return 409. |
 | **Web/API tests (MockMvc)** | Request validation, status codes, error envelope, `Idempotency-Key` handling, list window semantics, API contract shape |
 | **Manual** | cURL harness / OpenAPI UI for the demo video; structured ECS logs and Prometheus metrics inspected locally |
 
-- Current suite: **87 tests, 0 failures** (22 API/integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).
+- Current suite: **88 tests, 0 failures** (23 API/integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).
 - Coverage report: not generated for this challenge; tests focus on business rules, orchestration, and the real MySQL transaction/locking path.
-- Concurrency evidence: [IdempotencyIntegrationTest](../src/test/java/org/pct/uss/IdempotencyIntegrationTest.java) same-key test; race and locking behavior are also documented in §3.7.
+- Concurrency evidence: [BookingConcurrencyIntegrationTest](../src/test/java/org/pct/uss/BookingConcurrencyIntegrationTest.java) (20 different requests, same interval) and [IdempotencyIntegrationTest](../src/test/java/org/pct/uss/IdempotencyIntegrationTest.java) (same-key race); race and locking behavior are also documented in §3.7.
 
 ---
 
@@ -559,7 +561,7 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 | **MySQL 8** | System of record | ACID transactions and InnoDB row locks; familiar operational profile; Docker image. Trade-off: no exclusion constraints |
 | **Flyway** | Schema migrations & seed | Versioned, repeatable schema evolution; reference/demo data as migrations; same migrations run in tests |
 | **springdoc-openapi 3.x** | API contract | Generates OpenAPI 3 spec and Swagger UI from code; version 3.3.0 targets Spring Boot 4.2.x |
-| **Micrometer + Spring Boot Actuator + OpenTelemetry** | Observability | Metrics, health, info, Prometheus scraping; OTel trace context generates `traceId`/`spanId` (OTLP export disabled locally) |
+| **Micrometer + Spring Boot Actuator + OpenTelemetry + Jaeger** | Observability | Metrics, health, info, Prometheus scraping; OTel trace context generates `traceId`/`spanId`; Docker/prod exports OTLP traces to Jaeger (local export disabled) |
 | **JUnit 5 + AssertJ + Mockito** | Test framework | Standard Java testing stack; expressive assertions; Mockito for unit-level collaboration tests |
 | **Testcontainers 2.x (MySQL)** | Integration tests | Real MySQL 8 in tests (not H2), exercising InnoDB locking behaviour; modules `testcontainers-mysql` + `testcontainers-junit-jupiter` |
 | **Gradle 9.9.4 (wrapper)** | Build/dependency management | Reproducible build via wrapper; first-class Spring Boot Gradle plugin; CI-friendly |
@@ -644,8 +646,8 @@ Metrics are recorded by `MetricsAspect` AOP advice; service and handler logic ha
 - **Trace generation:** Spring Boot's OpenTelemetry tracing starter generates `traceId`/`spanId` at the server entry point. These IDs are placed in MDC and used for log correlation and the error envelope.
 - **Not client-supplied:** the backend does not use a client `X-Request-Id` as `traceId`. A browser/mobile client may send a `traceparent` only if it is itself instrumented; otherwise the server creates the trace. A client correlation id is a separate concern and is not trusted as a trace id.
 - **Propagation:** W3C `traceparent` context is propagated to downstream services, so a distributed call chain shares one trace.
-- **Export:** OTLP trace/metrics/log export is disabled in the local/demo profile; a production deployment configures a collector endpoint. Sampling is set to 1.0 for the demo.
-- In this local/demo build OTLP export is disabled. A production deployment can enable an OTLP collector endpoint without changing application code.
+- **Export:** the `prod`/Docker profile exports OTLP traces to Jaeger (`http://jaeger:4318/v1/traces`); the local profile keeps tracing export disabled. Metrics use `/actuator/prometheus`; log OTLP export is disabled. Sampling is set to 1.0 for the demo.
+- Jaeger UI is available at `http://localhost:16686` in the Docker demo. Current trace depth is the HTTP server span; custom child spans for internal phases are future work.
 
 ### 5.5 Dashboards and alerts (production readiness)
 
@@ -660,7 +662,7 @@ Metrics are recorded by `MetricsAspect` AOP advice; service and handler logic ha
 | Structured JSON logs | Implemented in `prod` profile (Docker); `local` profile uses readable console logs; `traceId`/`spanId` from MDC |
 | Micrometer metrics | Implemented — custom booking/availability/replay metrics; Prometheus endpoint tested |
 | Actuator health/prometheus | Implemented and covered by integration/manual checks |
-| Tracing | OpenTelemetry trace context active; OTLP export disabled locally |
+| Tracing | OpenTelemetry trace context active; OTLP exports to Jaeger in Docker/prod; local export disabled |
 | Dashboards/alerts | Documented only (future) |
 
 ---
@@ -706,12 +708,12 @@ I used the AI coding agent as a **design partner, implementation assistant, and 
 
 - AI-generated content was reviewed, tested, and treated as a draft; I remain responsible for every decision and for the final code.
 - The agent did not push or merge to `main`; feature branches were reviewed through pull requests.
-- The codebase includes explicit trade-offs (MySQL row locks instead of exclusion constraints, no slot table, no distributed cache) and known future work (vehicle onboarding, user-selected resources, dashboards/alerts, production OTLP export).
+- The codebase includes explicit trade-offs (MySQL row locks instead of exclusion constraints, no slot table, no distributed cache) and known future work (vehicle onboarding, user-selected resources, dashboards/alerts, deeper child spans/production collector operations).
 - A full, chronological narrative with more examples is in [AI Collaboration Narrative](ai-collaboration.md).
 
 ### 6.6 Evidence and reproduction
 
 - Repository: [github.com/pctiien/unified-service-scheduler](https://github.com/pctiien/unified-service-scheduler)
 - Quick start, API examples, demo commands, and test instructions: [README](../README.md)
-- Test evidence: 87 automated tests, 0 failures; see [Testing and verification](context/TESTING.md)
+- Test evidence: 88 automated tests, 0 failures; see [Testing and verification](context/TESTING.md)
 - Demo walkthrough: [demo-script.md](demo-script.md)

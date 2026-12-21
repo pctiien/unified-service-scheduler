@@ -1,6 +1,6 @@
 # Observability Guide — Metrics, Logs, and Trace IDs
 
-This guide explains what observability the Unified Service Scheduler exposes, how to inspect it after starting the service with Docker or locally, and what is **not** enabled yet.
+This guide explains what observability the Unified Service Scheduler exposes, how to inspect it after starting the service with Docker or locally, and the tracing limits.
 
 ## 1. What is available
 
@@ -10,8 +10,8 @@ This guide explains what observability the Unified Service Scheduler exposes, ho
 | Health | `/actuator/health` | Implemented |
 | Structured logs | `prod` profile / Docker Compose console | ECS JSON |
 | Readable local logs | `local` profile (default) | Spring Boot console pattern |
-| Trace context | `traceId`/`spanId` in logs and error envelope | Active, but OTLP export is disabled |
-| Trace UI (Jaeger/Tempo) | External collector/UI | **Not included** |
+| Trace context | `traceId`/`spanId` in logs and error envelope | Active |
+| Trace UI | Jaeger at `http://localhost:16686` (Docker/prod) | Implemented; local profile has OTLP export disabled |
 | `/actuator/traces` | — | Does not exist; this is not a Spring Actuator endpoint |
 
 Metrics are **aggregated** values. A `traceId` links an individual request to its log lines; it is not a metric label. Trace labels are intentionally avoided because per-request IDs would create unbounded Prometheus cardinality.
@@ -24,7 +24,7 @@ Metrics are **aggregated** values. A `traceId` links an individual request to it
 docker compose up --build
 ```
 
-The app runs with `SPRING_PROFILES_ACTIVE=prod`, so Docker logs are ECS JSON.
+The app runs with `SPRING_PROFILES_ACTIVE=prod`, so Docker logs are ECS JSON and OTLP traces are exported to Jaeger. Open `http://localhost:16686`, choose service `uss`, and search for a trace.
 
 ### Local (readable logs)
 
@@ -248,28 +248,11 @@ GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun > /tmp/uss.log 2>&1
 grep "<trace-id>" /tmp/uss.log
 ```
 
-Successful requests do not return a `traceId` in the HTTP body; inspect the corresponding log event or use a tracing collector once OTLP export is enabled.
+Successful requests do not return a `traceId` in the HTTP body; inspect the corresponding log event or use Jaeger. In Docker/prod, copy the traceId from an error response and search it in `http://localhost:16686` (or use the trace API below). The local profile leaves OTLP export disabled.
 
-## 7. Trace UI / OTLP export — not enabled yet
+## 7. Jaeger tracing UI (prod/Docker)
 
-The current profiles deliberately disable OTLP export:
-
-```yaml
-management:
-  tracing:
-    export:
-      otlp:
-        enabled: false
-  otlp:
-    metrics:
-      export:
-        enabled: false
-    logging:
-      export:
-        enabled: false
-```
-
-There is therefore **no Jaeger/Tempo UI and no clickable trace ID**. To add a trace backend later, the deployment needs an OpenTelemetry collector plus a trace store/UI (for example Jaeger or Tempo), and the app needs OTLP export enabled in the appropriate profile. With Spring Boot 4.2.1, the relevant properties include:
+Docker Compose runs `jaegertracing/all-in-one:1.65.0` with the OTLP receiver enabled. The `prod` profile exports OTLP HTTP traces to it:
 
 ```yaml
 management:
@@ -281,10 +264,19 @@ management:
     tracing:
       export:
         otlp:
-          endpoint: http://otel-collector:4318/v1/traces
+          endpoint: http://jaeger:4318/v1/traces
 ```
 
-This is documented as a future integration; it is not wired into `docker-compose.yml` in the current challenge.
+Open the UI at `http://localhost:16686`, select service `uss`, and inspect the trace. You can also query the Jaeger API:
+
+```bash
+curl -s http://localhost:16686/api/services
+curl -s 'http://localhost:16686/api/traces?service=uss&limit=5'
+```
+
+The current trace depth is the **HTTP server span** for each request. The logs and error envelope carry the same `traceId`/`spanId`; custom child spans for idempotency/booking phases are not added yet.
+
+The `local` profile keeps OTLP export disabled, so local `bootRun` does not send traces to Jaeger. Metrics/log OTLP export remains disabled; metrics use `/actuator/prometheus` and logs use the profile console format.
 
 ## 8. Quick reference
 
@@ -298,6 +290,9 @@ curl -s http://localhost:8080/actuator/prometheus \
 
 # Docker structured logs
 docker compose logs --tail=50 app
+
+# Jaeger UI / trace API
+curl -s http://localhost:16686/api/services
 ```
 
 ## 9. Troubleshooting
@@ -308,7 +303,7 @@ docker compose logs --tail=50 app
 | Metrics reset to zero | In-memory `MeterRegistry`; process restarted | Use Prometheus scraping for history |
 | Docker logs are JSON | Expected: `prod` profile | Use `docker compose logs` or parse with a JSON tool; use local `bootRun` for text logs |
 | Local logs are JSON | `SPRING_PROFILES_ACTIVE=prod` is set | Unset it or set `SPRING_PROFILES_ACTIVE=local` |
-| No trace in Jaeger/Tempo | OTLP export is disabled and no collector exists | See section 7; tracing integration is deferred |
+| No trace in Jaeger | Local profile uses no OTLP export, or the app/Jaeger was still starting | Use Docker/prod, check `docker compose ps`, wait a few seconds, then query the Jaeger API |
 | Error response has traceId but log grep returns nothing | Request log may be in a different container/process or already rotated | Check `docker compose logs app` and the correct request time; startup logs have no traceId |
 
 ## 10. Related documents
