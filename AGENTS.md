@@ -44,7 +44,7 @@ curl http://localhost:8080/v3/api-docs
 # Swagger UI: http://localhost:8080/swagger-ui/index.html
 ```
 
-Local defaults: `DB_URL=jdbc:mysql://localhost:3306/uss?...`, `DB_USER=uss`, `DB_PASSWORD=uss`.  
+Local defaults: `DB_URL=jdbc:mysql://localhost:3306/uss?...`, `DB_USER=uss`, `DB_PASSWORD=uss`. Default profile = `local` (readable console logs); `prod` profile (Docker Compose) = ECS JSON logs.
 Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 
 ## Code map

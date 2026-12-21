@@ -18,6 +18,7 @@ curl http://localhost:8080/v3/api-docs
 - If `~/.gradle` is not writable (sandbox), set `GRADLE_USER_HOME` as above. Outside a sandbox, `./gradlew test` should work directly.
 - Tests use **Testcontainers MySQL 8**; Docker must be running. MySQL Compose and Testcontainers are separate.
 - Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
+- The default profile is `local` (readable console logs); Docker Compose sets `prod`, which enables ECS JSON logs.
 
 ## Current tests (snapshot: 87 total, 0 failures)
 
@@ -56,7 +57,8 @@ curl http://localhost:8080/v3/api-docs
 - `IdempotencyIntegrationTest` uses the real MySQL container; the concurrent-same-key test calls `BookingService.book` from two threads and asserts one appointment / one key.
 - Unit tests follow Given-When-Then: method names use `given..._when..._then...` and bodies use explicit `// given`, `// when`, `// then` sections; exception tests capture with `catchThrowable`.
 - Observability tests use `SimpleMeterRegistry` to verify metric names/tags; `ObservabilityIntegrationTest` checks the Prometheus endpoint after a real booking, replay, availability request, and conflict. Metrics are recorded by `MetricsAspect` AOP advice; service and handler unit tests do not assert metrics.
-- Structured logging is configured with `logging.structured.format.console=ecs`; request logs include OTel `traceId`/`spanId` from MDC. OTLP export remains disabled locally.
+- Logging is profile-aware: `application-local.yaml` sets a readable console pattern, `application-prod.yaml` sets `logging.structured.format.console=ecs`; both include OTel `traceId`/`spanId` from MDC. OTLP export remains disabled locally.
+- Gradle `testLogging` prints each passed/skipped/failed test to the console.
 
 ## Still planned
 

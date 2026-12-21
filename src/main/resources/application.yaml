@@ -1,6 +1,8 @@
 spring:
   application:
     name: uss
+  profiles:
+    default: local
 
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/uss?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
@@ -44,11 +46,3 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
-
-logging:
-  structured:
-    format:
-      console: ecs
-    ecs:
-      service:
-        name: uss

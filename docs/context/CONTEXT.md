@@ -18,7 +18,7 @@
 | OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
 | Idempotency behaviour | Done — optional `Idempotency-Key`; replay/mismatch/concurrent same-key |
 | `GET /api/v1/appointments/{id}`, list by dealership/window, `DELETE` cancel | Done — read/list/cancel with idempotent cancel |
-| Custom metrics + structured JSON logs | Done — AOP-recorded Micrometer metrics + ECS JSON console logs |
+| Custom metrics + profile-aware logs | Done — AOP-recorded Micrometer metrics; readable local console, ECS JSON in prod/Docker |
 | Indexes aligned to access patterns (V4 migration) | Done — verified by `SchemaIndexIntegrationTest` |
 | README + full design doc in repo + AI narrative | Done — README, `docs/system-design.md`, AI narrative, demo script |
 | Docker app image / video | Docker app + Compose service done; video recording pending (script ready) |
@@ -37,7 +37,7 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
 - Service unit tests use Mockito and mock repository interfaces (`AppointmentServiceImplTest`, `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
-- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); console logs are structured JSON (ECS) with OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
+- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); the `local` profile uses readable console logs, while `prod` (Docker Compose) uses ECS JSON; both include OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.

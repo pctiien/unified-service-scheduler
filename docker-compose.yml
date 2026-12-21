@@ -26,6 +26,7 @@ services:
       mysql:
         condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:mysql://mysql:3306/uss?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       DB_USER: uss
       DB_PASSWORD: uss
