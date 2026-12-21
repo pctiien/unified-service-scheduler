@@ -1,0 +1,11 @@
+.git
+.gitignore
+.gitattributes
+.github
+.cursor
+.idea
+.gradle
+build
+docs
+*.md
+docker-compose.yml
