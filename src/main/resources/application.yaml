@@ -22,6 +22,12 @@ spring:
     locations: classpath:db/migration
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        appointments.booking.duration: true
+        appointments.availability.duration: true
+        http.server.requests: true
   tracing:
     sampling:
       probability: 1.0
