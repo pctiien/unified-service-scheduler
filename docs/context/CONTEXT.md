@@ -15,7 +15,7 @@
 | Service interfaces + implementations | Done |
 | Service unit tests (Mockito, repositories mocked) | Done — 52 tests |
 | Error envelope + Jakarta validation messages | Done |
-| OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
+| OpenTelemetry trace context + `traceId` in error envelope | Done; OTLP traces exported to Jaeger in prod/Docker (disabled in local) |
 | Idempotency behaviour | Done — optional `Idempotency-Key`; replay/mismatch/concurrent same-key |
 | `GET /api/v1/appointments/{id}`, list by dealership/window, `DELETE` cancel | Done — read/list/cancel with idempotent cancel |
 | Custom metrics + profile-aware logs | Done — AOP-recorded Micrometer metrics; readable local console, ECS JSON in prod/Docker |
@@ -37,11 +37,11 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
 - Service unit tests use Mockito and mock repository interfaces (`AppointmentServiceImplTest`, `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
-- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); the `local` profile uses readable console logs, while `prod` (Docker Compose) uses ECS JSON; both include OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
-- `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
+- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); the `local` profile uses readable console logs, while `prod` (Docker Compose) uses ECS JSON and exports OTLP traces to Jaeger at `http://localhost:16686`; both include OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
+- `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally and enabled for `prod`/Docker with Jaeger.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
-- Tests: **87 passing** at snapshot (22 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).
+- Tests: **88 passing** at snapshot (23 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).
 
 ## Additional UX endpoints
 
@@ -61,8 +61,6 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 ## Known gaps / hazards
 
 - Idempotency uses client-assigned keys with native INSERT/UPDATE; changing the PK/constraints requires a migration and docs update.
-- A separate double-booking concurrency test (two different requests on the same interval) is still planned.
-- OTel trace/metrics/log export is disabled in the local profile because there is no collector.
 - Integration tests use Testcontainers MySQL 8; Docker must be running. Local `GRADLE_USER_HOME` may need to be set outside `~/.gradle` in sandboxes.
 - A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.
 - The demo video is not recorded yet; the script is ready.

@@ -143,7 +143,7 @@ curl -sG "$BASE/api/v1/dealerships/1/availability" \
   --data-urlencode startTime=2026-12-21T10:20:00+07:00
 ```
 
-## 7. Observability (7:00–8:00)
+## 7. Observability — metrics, logs, Jaeger (7:00–8:00)
 
 Show metrics:
 
@@ -157,10 +157,22 @@ Show structured logs (when using Compose):
 docker compose logs --tail=20 app
 ```
 
+Open the Jaeger UI:
+
+```bash
+open http://localhost:16686
+# select service "uss" and the latest /api/v1/appointments trace
+# API alternative:
+curl -s 'http://localhost:16686/api/traces?service=uss&limit=5'
+```
+
+Optionally copy the `traceId` from an error response (section 5) and search it in Jaeger.
+
 Point out:
 
-- ECS JSON logs;
+- ECS JSON logs in Docker/prod;
 - `traceId` and `spanId` from OpenTelemetry/MDC;
+- OTLP traces are exported to Jaeger by the `prod` profile; current trace depth is the HTTP server span;
 - metrics are recorded by `MetricsAspect` AOP advice around `@TrackBooking`, `@TrackAvailability`, and `@TrackIdempotentReplay` methods;
 - no PII or raw request bodies.
 
@@ -172,9 +184,9 @@ GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew test
 
 Mention:
 
-- 87 tests, 0 failures;
+- 88 tests, 0 failures;
 - Testcontainers MySQL 8, not H2;
-- same-key concurrency test, duplicate-key/retry test, locking/re-check tests, read/list/cancel tests, and Prometheus metric assertions;
+- 20-thread different-request double-booking test, same-key concurrency test, duplicate-key/retry test, locking/re-check tests, read/list/cancel tests, and Prometheus metric assertions;
 - AI-assisted design and implementation, reviewed through feature branches and pull requests; the design doc and AI narrative record the corrections and trade-offs.
 
 Close on the main guarantee:

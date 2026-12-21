@@ -5,3 +5,14 @@ logging:
     ecs:
       service:
         name: uss
+
+management:
+  tracing:
+    export:
+      otlp:
+        enabled: true
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://jaeger:4318/v1/traces

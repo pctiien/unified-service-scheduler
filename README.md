@@ -10,9 +10,9 @@ A customer requests a service appointment for a vehicle, service type, dealershi
 - **Real-time availability preview** for qualified technicians and free service bays.
 - **Idempotent booking** with an optional client-generated `Idempotency-Key`.
 - **Appointment read/list/cancel** APIs; cancellation frees the interval.
-- **Observability**: Micrometer metrics recorded by AOP, profile-aware logs (readable console locally; ECS JSON in prod/Docker), Actuator health, and OpenTelemetry trace IDs.
+- **Observability**: Micrometer metrics recorded by AOP, profile-aware logs (readable console locally; ECS JSON in prod/Docker), Actuator health, OpenTelemetry trace IDs, and Jaeger trace UI in Docker.
 - **MySQL 8 + Flyway** schema, reference data, and demo seed.
-- **87 automated tests** against a real MySQL 8 Testcontainer.
+- **88 automated tests** against a real MySQL 8 Testcontainer.
 
 ## Architecture
 
@@ -53,6 +53,7 @@ This starts MySQL 8 and the application. The app runs with the `prod` Spring pro
 - OpenAPI: `http://localhost:8080/v3/api-docs`
 - Health: `http://localhost:8080/actuator/health`
 - Prometheus metrics: `http://localhost:8080/actuator/prometheus`
+- Jaeger UI: `http://localhost:16686`
 
 Stop and remove the demo database volume:
 
@@ -156,12 +157,12 @@ curl -sG "$BASE/api/v1/dealerships/1/availability" \
 
 ## Testing
 
-- **87 tests, 0 failures**; full command is above.
+- **88 tests, 0 failures**; full command is above.
 - Gradle's `testLogging` prints each passed/skipped/failed test to the console.
 - Domain unit tests cover half-open overlap and arbitrary-minute handling.
 - Service unit tests use Mockito and Given-When-Then naming/sections.
 - Integration tests use MySQL 8 via Testcontainers, including transaction/locking paths, idempotency replay/race behavior, appointment read/list/cancel, and Prometheus metric exposure.
-- The current concurrency evidence includes a two-thread same-key booking test; a many-thread different-request stress test is future work.
+- Concurrency evidence includes a 20-thread different-request double-booking test (exactly one booking commits) and a two-thread same-key idempotency test.
 
 See [Testing and verification](docs/context/TESTING.md) and the scripts under `src/test` for the exact cases.
 
@@ -172,7 +173,7 @@ See the [Observability Guide](docs/observability.md) for metric catalog, curl ch
 - **Metrics:** `appointments.bookings` (outcome tag), `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, and `appointments.idempotent.replays`. Metrics are recorded by `MetricsAspect` AOP advice around annotated service/handler methods, not by business logic.
 - **Logs by profile:** the default profile is `local` (readable console pattern with `traceId`/`spanId`); `prod` (used by Docker Compose) uses ECS JSON. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
 - **Health/Actuator:** `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
-- **Tracing:** OpenTelemetry trace context is active; OTLP export is disabled in the local/demo profile.
+- **Tracing:** OpenTelemetry trace context is active. The `prod`/Docker profile exports OTLP traces to Jaeger (`http://localhost:16686`); the `local` profile leaves export disabled.
 
 ## Project structure
 
@@ -201,7 +202,7 @@ The [System Design Document](docs/system-design.md) records the full rationale, 
 - why no slot-allocation table or Redis correctness lock is used;
 - why `Idempotency-Key` is client-generated and stored with native SQL;
 - why cancellation keeps a status row rather than deleting history;
-- traded-off production concerns: vehicle onboarding, user-selected resources, dashboards/alerts, and production OTLP export.
+- traded-off production concerns: vehicle onboarding, user-selected resources, dashboards/alerts, and production collector/back-end operations.
 
 Customers and vehicles are pre-registered master data for this MVP; vehicle onboarding is a deferred post-MVP API. Authentication/authorization is out of scope for the challenge.
 
