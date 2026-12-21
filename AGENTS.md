@@ -22,7 +22,7 @@ A customer books a vehicle service at a dealership. Before confirming, the backe
 
 - **Stack:** Java 21, Spring Boot 4.2.1, Gradle 9.9.4 wrapper, MySQL 8, Flyway, Spring Data JPA, springdoc-openapi 3.3.0, OpenTelemetry.
 - **Runtime:** modular monolith; stateless HTTP app; MySQL is the system of record.
-- **Current stage (snapshot):** D2 booking/availability and all D3 work (idempotency, appointment read/list/cancel, observability) are implemented; D4 deliverables are next. See `CONTEXT.md`.
+- **Current stage (snapshot):** D2 and all D3 work are implemented; D4 documentation and demo script are prepared; remaining D4 work is Docker packaging and video recording. See `CONTEXT.md`.
 - **Authoritative schema:** Flyway migrations in `src/main/resources/db/migration/` — `V1__schema.sql` (base), `V2__seed_reference.sql`, `V3__seed_demo.sql`, `V4__access_pattern_indexes.sql`.
 - **Scope assumption:** customers and vehicles are pre-registered master data for the MVP; booking requires an existing `vehicleId`. Vehicle onboarding is a **deferred post-MVP feature**: the frontend will call an add-vehicle API and then the existing booking API. Do not change the booking API contract for it (see `DECISIONS.md` and `CONTEXT.md` backlog).
 
@@ -64,7 +64,7 @@ Tests use **Testcontainers MySQL 8**, not H2; Docker must be running.
 | `src/main/resources/db/migration` | Flyway schema and seed data |
 | `src/test/java/org/pct/uss` | API integration tests, seed tests, unit tests, Testcontainers base |
 | `docs/context` | Compact AI context files |
-| `docs/` | Architecture and ERD diagrams (full design doc to be placed here in D4) |
+| `docs/` | Architecture/ERD diagrams, full design document, AI narrative, demo script, and compact context pack |
 
 ## Critical invariants (do not break)
 
