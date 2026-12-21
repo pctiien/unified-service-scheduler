@@ -44,8 +44,8 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```bash
 export BASE=http://localhost:8080
 
-curl -s "$BASE/actuator/health"
-curl -s "$BASE/actuator/info"
+curl -s "$BASE/actuator/health" | jq 
+curl -s "$BASE/actuator/info" | jq
 curl -s "$BASE/actuator/prometheus" | head
 ```
 
