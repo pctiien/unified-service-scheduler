@@ -92,7 +92,38 @@ Metrics are cross-cutting and recorded by `MetricsAspect` AOP advice:
 
 Service and handler logic does not inject `AppointmentMetrics` or manually time methods. `AppointmentMetrics` is the thin Micrometer registry wrapper used by the aspect.
 
-### 4.3 Check metrics
+### 4.3 Latency histograms and p95
+
+The application enables percentile histogram buckets for the relevant timers:
+
+```yaml
+management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        appointments.booking.duration: true
+        appointments.availability.duration: true
+        http.server.requests: true
+```
+
+Without this setting, Micrometer exposes only `_count`, `_sum`, and `_max`; `histogram_quantile` has no `_bucket` series and returns no data. With it, Prometheus exposes `appointments_booking_duration_seconds_bucket`, `appointments_availability_duration_seconds_bucket`, and `http_server_requests_seconds_bucket`.
+
+Example Grafana queries:
+
+```promql
+histogram_quantile(0.95, sum by (le, outcome) (rate(appointments_booking_duration_seconds_bucket[5m])))
+histogram_quantile(0.95, sum by (le, available) (rate(appointments_availability_duration_seconds_bucket[5m])))
+histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/api/.*"}[5m])))
+```
+
+Verify buckets with:
+
+```bash
+curl -s "$BASE/actuator/prometheus" \
+  | grep 'appointments_booking_duration_seconds_bucket'
+```
+
+### 4.4 Check metrics
 
 ```bash
 curl -s "$BASE/actuator/prometheus" \
@@ -110,7 +141,7 @@ appointments_idempotent_replays_total 1.0
 
 Counters/timers for an outcome do not exist until that event has happened at least once.
 
-### 4.4 Trigger metrics with curl
+### 4.5 Trigger metrics with curl
 
 Use a fresh start time/key per run if you want clean counts:
 

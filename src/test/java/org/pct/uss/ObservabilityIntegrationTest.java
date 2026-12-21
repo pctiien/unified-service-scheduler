@@ -78,6 +78,12 @@ class ObservabilityIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(content().string(containsString("appointments_availability_requests_total")))
                 .andExpect(content().string(containsString(
                         "appointments_availability_duration_seconds_count")))
+                .andExpect(content().string(containsString(
+                        "appointments_booking_duration_seconds_bucket")))
+                .andExpect(content().string(containsString(
+                        "appointments_availability_duration_seconds_bucket")))
+                .andExpect(content().string(containsString(
+                        "http_server_requests_seconds_bucket")))
                 .andExpect(content().string(containsString("appointments_idempotent_replays_total")));
     }
 
