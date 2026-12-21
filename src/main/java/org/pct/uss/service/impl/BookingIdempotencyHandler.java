@@ -7,7 +7,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.pct.uss.metrics.AppointmentMetrics;
+import org.pct.uss.metrics.TrackIdempotentReplay;
 import org.pct.uss.repository.IdempotencyKeyRepository;
 import org.pct.uss.service.BookingCoreService;
 import org.pct.uss.service.IdempotencyHandler;
@@ -33,7 +33,6 @@ public class BookingIdempotencyHandler implements IdempotencyHandler<BookingComm
 
     private final BookingCoreService bookingCoreService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
-    private final AppointmentMetrics appointmentMetrics;
 
     @Override
     public String requestHash(BookingCommand request) {
@@ -73,8 +72,8 @@ public class BookingIdempotencyHandler implements IdempotencyHandler<BookingComm
     }
 
     @Override
+    @TrackIdempotentReplay
     public void onReplay(BookingCommand command) {
-        appointmentMetrics.recordIdempotentReplay();
         log.info("idempotent_replay key={}", command.idempotencyKey());
     }
 

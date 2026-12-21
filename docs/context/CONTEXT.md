@@ -13,12 +13,12 @@
 | `POST /api/v1/appointments` | Done |
 | `GET /api/v1/dealerships/{id}/availability` | Done — additional UX preview; not source of truth |
 | Service interfaces + implementations | Done |
-| Service unit tests (Mockito, repositories mocked) | Done — 53 tests |
+| Service unit tests (Mockito, repositories mocked) | Done — 52 tests |
 | Error envelope + Jakarta validation messages | Done |
 | OpenTelemetry trace context + `traceId` in error envelope | Done (OTLP export disabled locally) |
 | Idempotency behaviour | Done — optional `Idempotency-Key`; replay/mismatch/concurrent same-key |
 | `GET /api/v1/appointments/{id}`, list by dealership/window, `DELETE` cancel | Done — read/list/cancel with idempotent cancel |
-| Custom metrics + structured JSON logs | Done — Micrometer metrics + ECS JSON console logs |
+| Custom metrics + structured JSON logs | Done — AOP-recorded Micrometer metrics + ECS JSON console logs |
 | Indexes aligned to access patterns (V4 migration) | Done — verified by `SchemaIndexIntegrationTest` |
 | README + full design doc in repo + AI narrative | **Not yet** (D4) |
 | Docker app image / video | **Not yet** |
@@ -37,11 +37,11 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 - Service layer: interfaces in `org.pct.uss.service`, implementations in `service.impl`; controllers depend on interfaces.
 - Service unit tests use Mockito and mock repository interfaces (`AppointmentServiceImplTest`, `BookingServiceImplTest`, `BookingIdempotencyHandlerTest`, `BookingCoreServiceImplTest`, `IdempotencyServiceImplTest`, `IdempotencyOperationExecutorImplTest`, `AvailabilityServiceImplTest`); repository query behavior remains covered by integration tests.
 - Error envelope `{code, message, traceId, details}`; `details` is a list of `"field: message"` strings from Jakarta validation.
-- Observability: custom Micrometer counters/timers for booking outcomes, booking duration, availability requests/duration, and idempotent replays; console logs are structured JSON (ECS) with OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
+- Observability: AOP aspects record custom Micrometer counters/timers (booking outcomes, booking duration, availability requests/duration, idempotent replays); console logs are structured JSON (ECS) with OTel `traceId`/`spanId` via MDC; `/actuator/prometheus` exposes the metrics.
 - `spring-boot-starter-opentelemetry` generates `traceId`/`spanId`; a client `X-Request-Id` is ignored. OTLP export is disabled locally.
 - `V4__access_pattern_indexes.sql` aligns indexes with availability, overlap-locking and history access patterns; `SchemaIndexIntegrationTest` guards it.
 - Time handling: `LocalDateTime` is UTC; do **not** set `hibernate.jdbc.time_zone` (it shifts values with `LocalDateTime`). A regression test asserts the DB value.
-- Tests: **88 passing** at snapshot (22 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 53 service unit).
+- Tests: **87 passing** at snapshot (22 API integration, 2 seed, 1 schema/index, 1 context, 6 domain unit, 3 metrics unit, 52 service unit).
 
 ## Additional UX endpoints
 

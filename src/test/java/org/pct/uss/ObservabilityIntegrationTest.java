@@ -57,6 +57,11 @@ class ObservabilityIntegrationTest extends AbstractIntegrationTest {
                         .content(payload))
                 .andExpect(status().isCreated());
 
+        mockMvc.perform(post("/api/v1/appointments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isConflict());
+
         mockMvc.perform(get("/api/v1/dealerships/1/availability")
                         .param("serviceTypeId", "2")
                         .param("startTime", "2026-12-21T10:20:00+07:00"))
@@ -64,7 +69,10 @@ class ObservabilityIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("appointments_bookings_total")))
+                .andExpect(content().string(containsString(
+                        "appointments_bookings_total{outcome=\"success\"")))
+                .andExpect(content().string(containsString(
+                        "appointments_bookings_total{outcome=\"conflict\"")))
                 .andExpect(content().string(containsString(
                         "appointments_booking_duration_seconds_count")))
                 .andExpect(content().string(containsString("appointments_availability_requests_total")))

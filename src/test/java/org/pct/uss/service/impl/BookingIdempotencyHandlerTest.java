@@ -21,7 +21,6 @@ import org.pct.uss.domain.model.ServiceBay;
 import org.pct.uss.domain.model.ServiceType;
 import org.pct.uss.domain.model.Technician;
 import org.pct.uss.domain.model.Vehicle;
-import org.pct.uss.metrics.AppointmentMetrics;
 import org.pct.uss.repository.IdempotencyKeyRepository;
 import org.pct.uss.service.BookingCoreService;
 import org.pct.uss.service.dto.BookingCommand;
@@ -48,9 +47,6 @@ class BookingIdempotencyHandlerTest {
 
     @Mock
     private IdempotencyKeyRepository idempotencyKeyRepository;
-
-    @Mock
-    private AppointmentMetrics appointmentMetrics;
 
     @InjectMocks
     private BookingIdempotencyHandler handler;
@@ -174,18 +170,6 @@ class BookingIdempotencyHandlerTest {
         // then
         assertThat(result).isSameAs(RESULT);
         verify(bookingCoreService).book(NO_KEY_COMMAND);
-    }
-
-    @Test
-    void givenReplay_whenOnReplay_thenRecordsReplay() {
-        // given
-        BookingCommand command = COMMAND;
-
-        // when
-        handler.onReplay(command);
-
-        // then
-        verify(appointmentMetrics).recordIdempotentReplay();
     }
 
     @Test

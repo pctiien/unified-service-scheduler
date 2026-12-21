@@ -19,22 +19,22 @@ curl http://localhost:8080/v3/api-docs
 - Tests use **Testcontainers MySQL 8**; Docker must be running. MySQL Compose and Testcontainers are separate.
 - Local `bootRun` uses `DB_URL`/`DB_USER`/`DB_PASSWORD` defaults pointing at `localhost:3306/uss` (`uss`/`uss`).
 
-## Current tests (snapshot: 88 total, 0 failures)
+## Current tests (snapshot: 87 total, 0 failures)
 
 | Test class | Count | What it covers |
 |---|---:|---|
 | `AppointmentApiIntegrationTest` | 7 | GET by id, 404, list overlap/order/status, invalid window, cancel frees interval and is idempotent, unknown cancel, completed cancel |
 | `BookingApiIntegrationTest` | 8 | POST happy path + UTC DB regression, back-to-back, overlapping → 409, all bays busy → 409, validation → 400, unknown vehicle → 404, availability response, server-generated traceId |
 | `IdempotencyIntegrationTest` | 6 | Replay, payload mismatch, invalid key, failed-booking rollback/retry, duplicate PK, concurrent same-key |
-| `ObservabilityIntegrationTest` | 1 | Booking/replay/availability metrics exposed on `/actuator/prometheus` |
+| `ObservabilityIntegrationTest` | 1 | AOP-recorded booking/replay/availability metrics + outcome labels exposed on `/actuator/prometheus` |
 | `SeedDataIntegrationTest` | 2 | Seed reference counts; availability queries respect qualifications and dealership scope |
 | `SchemaIndexIntegrationTest` | 1 | V4 index migration matches access patterns; superseded indexes are gone |
 | `UssApplicationTests` | 1 | Spring context loads |
 | `TimeIntervalTest` | 6 | Half-open overlap, back-to-back, arbitrary minutes, invalid intervals |
 | `AppointmentMetricsTest` | 3 | Booking/availability counters+timers and replay counter via `SimpleMeterRegistry` |
 | `AppointmentServiceImplTest` | 8 | Read, 404, list UTC window mapping, invalid window, confirmed/cancelled idempotent cancel, completed conflict, missing cancel |
-| `BookingServiceImplTest` | 4 | Outer service delegates to generic idempotency with handler, supports null key, translates conflict, records outcomes |
-| `BookingIdempotencyHandlerTest` | 10 | Hash normalization/ignoring key, lookup mapping, native reserve/attach, perform delegation, null-key perform, replay metric |
+| `BookingServiceImplTest` | 4 | Outer service delegates to generic idempotency with handler, supports null key, translates conflict, propagates validation |
+| `BookingIdempotencyHandlerTest` | 9 | Hash normalization/ignoring key, lookup mapping, native reserve/attach, perform delegation, null-key perform |
 | `BookingCoreServiceImplTest` | 12 | Pure booking core: happy path, UTC, lookups, conflicts, lock order, page limit |
 | `IdempotencyServiceImplTest` | 9 | Generic orchestration: null key, new key, replay, mismatch, duplicate-key recovery, validation |
 | `IdempotencyOperationExecutorImplTest` | 4 | Find/no-key/keyed transaction boundary delegation and operation order, null-key command |
@@ -55,7 +55,7 @@ curl http://localhost:8080/v3/api-docs
 - `IdempotencyOperationExecutorImpl` uses declarative `@Transactional(REQUIRES_NEW)` boundaries; the unit test checks delegation order and the integration test exercises real transaction rollback/replay behavior.
 - `IdempotencyIntegrationTest` uses the real MySQL container; the concurrent-same-key test calls `BookingService.book` from two threads and asserts one appointment / one key.
 - Unit tests follow Given-When-Then: method names use `given..._when..._then...` and bodies use explicit `// given`, `// when`, `// then` sections; exception tests capture with `catchThrowable`.
-- Observability tests use `SimpleMeterRegistry` to verify metric names/tags; `ObservabilityIntegrationTest` checks the Prometheus endpoint after a real booking, replay, and availability request.
+- Observability tests use `SimpleMeterRegistry` to verify metric names/tags; `ObservabilityIntegrationTest` checks the Prometheus endpoint after a real booking, replay, availability request, and conflict. Metrics are recorded by `MetricsAspect` AOP advice; service and handler unit tests do not assert metrics.
 - Structured logging is configured with `logging.structured.format.console=ecs`; request logs include OTel `traceId`/`spanId` from MDC. OTLP export remains disabled locally.
 
 ## Still planned

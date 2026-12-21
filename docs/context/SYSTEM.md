@@ -106,7 +106,7 @@ The double-booking risk is handled by **one transaction** per booking:
 
 ## Observability
 
-- **Metrics** (`MeterRegistry` via `AppointmentMetrics`): booking outcomes + duration, availability requests + duration, and idempotent replay count. Tags are low-cardinality (`outcome`, `available`). `/actuator/prometheus` exposes them.
+- **Metrics**: AOP (`MetricsAspect`) records booking outcomes + duration, availability requests + duration, and idempotent replay count around `@TrackBooking` / `@TrackAvailability` / `@TrackIdempotentReplay` methods. `AppointmentMetrics` is the thin registry wrapper; `IdempotencyHandler.onReplay` is the replay signal. Tags are low-cardinality (`outcome`, `available`). `/actuator/prometheus` exposes the metrics.
 - **Structured logging**: console logs use Spring Boot ECS JSON format (`logging.structured.format.console=ecs`); OTel `traceId`/`spanId` are included from MDC. Key events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation.
 - **Tracing/export**: OpenTelemetry trace context is active; OTLP export is disabled locally because there is no collector.
 - **Health**: `/actuator/health` includes DB health; no customer PII or raw request bodies are logged.

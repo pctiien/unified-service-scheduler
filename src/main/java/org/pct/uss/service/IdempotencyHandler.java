@@ -43,8 +43,9 @@ public interface IdempotencyHandler<C extends IdempotentCommand, R> {
 
     /**
      * Called after the generic service has confirmed that the request is a replay and the
-     * payload hash matches. Handlers can use this hook for command-specific replay
-     * telemetry; it must not change the stored result. The default is a no-op.
+     * payload hash matches. Handlers can use this hook for command-specific replay side
+     * effects; it must not change the stored result. The default is a no-op. (The
+     * observability aspect records the replay metric around this callback.)
      */
     default void onReplay(C command) {
     }
