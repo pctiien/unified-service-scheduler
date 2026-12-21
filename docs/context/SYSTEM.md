@@ -106,6 +106,8 @@ The double-booking risk is handled by **one transaction** per booking:
 
 ## Observability
 
+Operational commands and curl checks are in [docs/observability.md](../observability.md).
+
 - **Metrics**: AOP (`MetricsAspect`) records booking outcomes + duration, availability requests + duration, and idempotent replay count around `@TrackBooking` / `@TrackAvailability` / `@TrackIdempotentReplay` methods. `AppointmentMetrics` is the thin registry wrapper; `IdempotencyHandler.onReplay` is the replay signal. Tags are low-cardinality (`outcome`, `available`). `/actuator/prometheus` exposes the metrics.
 - **Logging profiles**: `local` uses a readable console pattern with `traceId`/`spanId`; `prod` (used by Docker Compose) uses Spring Boot ECS JSON (`logging.structured.format.console=ecs`). OTel `traceId`/`spanId` are included from MDC. Key events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation.
 - **Tracing/export**: OpenTelemetry trace context is active; OTLP export is disabled locally because there is no collector.
@@ -140,6 +142,8 @@ The double-booking risk is handled by **one transaction** per booking:
 Boot 4 notes: use `spring-boot-starter-webmvc` (not deprecated `starter-web`); Jackson 3 is default; Testcontainers 2.x uses `testcontainers-mysql` and `testcontainers-junit-jupiter`.
 
 ## Observability
+
+Operational commands and curl checks are in [docs/observability.md](../observability.md).
 
 - OTel trace context creates `traceId`/`spanId`; they are in MDC and used for logs/error envelope.
 - OTLP export is disabled locally (no collector); production would configure an endpoint.
