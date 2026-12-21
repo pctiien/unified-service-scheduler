@@ -18,14 +18,14 @@ A customer requests a service appointment for a vehicle, service type, dealershi
 
 ### Assumptions / scope
 
-- One vehicle belongs to one customer; one dealership owns bays and technicians.
+- One vehicle belongs to one customer; one dealership owns bays and technicians. Booking identity is derived from the vehicle owner; there is no `userId` in the booking body. The list endpoint is a dealership schedule/admin view, not customer-scoped.
 - Technician qualifications are many-to-many; a service type needs one qualification.
 - Duration comes from `service_types.duration_minutes`; `end = start + duration`.
 - Intervals are half-open `[start, end)`; **back-to-back bookings are allowed**.
 - **Any start minute is accepted** (e.g. 10:20); no fixed slot grid.
 - **Vehicle onboarding is deferred (post-MVP):** customers and vehicles are assumed pre-registered for the MVP. Booking requires an existing `vehicleId`; the add-vehicle flow will be a separate API called by the frontend before booking. The booking API contract stays unchanged.
 - Times are stored in UTC; API input is ISO-8601 with offset.
-- Authentication, payments, notifications, opening hours, multi-day service, rescheduling, and a real UI are out of scope.
+- Authentication, payments, notifications, opening hours, multi-day service, rescheduling, real UI, and customer-scoped appointment listing are out of scope. Current endpoints are unauthenticated; vehicle ownership is not yet validated against a principal.
 
 ## Architecture
 
