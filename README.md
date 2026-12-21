@@ -10,7 +10,7 @@ A customer requests a service appointment for a vehicle, service type, dealershi
 - **Real-time availability preview** for qualified technicians and free service bays.
 - **Idempotent booking** with an optional client-generated `Idempotency-Key`.
 - **Appointment read/list/cancel** APIs; cancellation frees the interval.
-- **Observability**: Micrometer metrics recorded by AOP, ECS structured JSON logs, Actuator health, and OpenTelemetry trace IDs.
+- **Observability**: Micrometer metrics recorded by AOP, profile-aware logs (readable console locally; ECS JSON in prod/Docker), Actuator health, and OpenTelemetry trace IDs.
 - **MySQL 8 + Flyway** schema, reference data, and demo seed.
 - **87 automated tests** against a real MySQL 8 Testcontainer.
 
@@ -46,7 +46,7 @@ Java 21 · Spring Boot 4.2.1 · Spring Web MVC · Spring Data JPA · Spring AOP 
 docker compose up --build
 ```
 
-This starts MySQL 8 and the application. MySQL has a healthcheck; the app waits for it and exposes:
+This starts MySQL 8 and the application. The app runs with the `prod` Spring profile, so Docker logs are ECS JSON. MySQL has a healthcheck; the app waits for it and exposes:
 
 - API: `http://localhost:8080/api/v1`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
@@ -64,7 +64,7 @@ docker compose down -v
 
 ```bash
 docker compose up -d mysql
-GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
+SPRING_PROFILES_ACTIVE=local GRADLE_USER_HOME=/tmp/gradle-user-home ./gradlew bootRun
 ```
 
 Local defaults are `DB_URL=jdbc:mysql://localhost:3306/uss?...`, `DB_USER=uss`, `DB_PASSWORD=uss`; override them with environment variables if needed.
@@ -157,6 +157,7 @@ curl -sG "$BASE/api/v1/dealerships/1/availability" \
 ## Testing
 
 - **87 tests, 0 failures**; full command is above.
+- Gradle's `testLogging` prints each passed/skipped/failed test to the console.
 - Domain unit tests cover half-open overlap and arbitrary-minute handling.
 - Service unit tests use Mockito and Given-When-Then naming/sections.
 - Integration tests use MySQL 8 via Testcontainers, including transaction/locking paths, idempotency replay/race behavior, appointment read/list/cancel, and Prometheus metric exposure.
@@ -167,7 +168,7 @@ See [Testing and verification](docs/context/TESTING.md) and the scripts under `s
 ## Observability
 
 - **Metrics:** `appointments.bookings` (outcome tag), `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, and `appointments.idempotent.replays`. Metrics are recorded by `MetricsAspect` AOP advice around annotated service/handler methods, not by business logic.
-- **Structured logs:** ECS JSON console output with OpenTelemetry `traceId`/`spanId` from MDC. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
+- **Logs by profile:** `local` uses a readable console pattern with `traceId`/`spanId`; `prod` (used by Docker Compose) uses ECS JSON. Events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation; no PII or raw request bodies.
 - **Health/Actuator:** `/actuator/health`, `/actuator/info`, `/actuator/prometheus`.
 - **Tracing:** OpenTelemetry trace context is active; OTLP export is disabled in the local/demo profile.
 

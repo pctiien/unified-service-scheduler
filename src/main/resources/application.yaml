@@ -44,11 +44,3 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
-
-logging:
-  structured:
-    format:
-      console: ecs
-    ecs:
-      service:
-        name: uss

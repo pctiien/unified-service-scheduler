@@ -25,7 +25,7 @@
 | Concurrency | Pessimistic `SELECT ... FOR UPDATE` on technician and bay rows + locking-read overlap re-check in one transaction |
 | Idempotency | Consumer-generated `Idempotency-Key` stored in `idempotency_keys` |
 | Time | UTC `DATETIME(6)`; ISO-8601 input with offset; arbitrary start minute (e.g. 10:20) |
-| Observability | ECS structured JSON logs + custom Micrometer metrics + Actuator health; OpenTelemetry trace context (server-generated traceId, OTLP export disabled locally) |
+| Observability | Profile-aware logs (readable local console; ECS JSON in prod/Docker) + custom Micrometer metrics + Actuator health; OpenTelemetry trace context (server-generated traceId, OTLP export disabled locally) |
 | GenAI / AI | Design and implementation partner; decisions verified and owned by the candidate (Section 6 and [AI Collaboration Narrative](ai-collaboration.md)) |
 
 **Contents — six sections (one per required deliverable)**
@@ -81,7 +81,7 @@
 | Correctness under concurrency | Transaction + row locks + locking-read overlap check + targeted concurrency tests |
 | Low-latency availability reads/writes | Indexed overlap queries on `appointments` |
 | Maintainability | Clear layering, small application services, error contract, Flyway migrations |
-| Observability | Structured JSON logs, custom Micrometer metrics, Actuator health, OpenTelemetry trace context; collector export disabled locally |
+| Observability | Profile-aware logs (local console text, prod ECS JSON), custom Micrometer metrics, Actuator health, OpenTelemetry trace context; collector export disabled locally |
 | Scalability | Stateless HTTP app; horizontal scaling; database as the consistency bottleneck |
 | Reliability | Idempotent retries, explicit 409/400 semantics, short transactions; no automatic server retry loop |
 
@@ -106,7 +106,7 @@ Docker Compose
 
 - The application is **stateless**; multiple instances can run behind a load balancer. Correctness is enforced in the shared database.
 - Flyway runs at startup; migrations are versioned and safe to re-run on restart.
-- The app is packaged as a container image; the mock frontend is OpenAPI/cURL rather than a deployed UI.
+- The app is packaged as a container image and runs with the `prod` profile in Compose (ECS JSON logs); the mock frontend is OpenAPI/cURL rather than a deployed UI.
 - Local demo runs both services from [`docker-compose.yml`](../docker-compose.yml): MySQL has a healthcheck, the app image is built from [`Dockerfile`](../Dockerfile) and waits for the database; the app healthcheck calls `/actuator/health`. The app is also runnable with `./gradlew bootRun` against the Compose MySQL service.
 
 ### 1.4 Architectural decisions and rationale
@@ -176,7 +176,7 @@ Docker Compose
 | **Repository layer** | Spring Data JPA repositories plus native/JPQL queries for overlap, availability candidates, and locking reads. |
 | **MySQL 8** | System of record for appointments, resources, customers, vehicles, service types, and idempotency keys. InnoDB row locks implement concurrency control. Schema/ERD and the field-level data dictionary are in §3.1–§3.2. |
 | **Flyway** | Versioned schema migrations and seed data (`V1__schema.sql`, `V2__seed_reference.sql`, `V3__seed_demo.sql`, `V4__access_pattern_indexes.sql`). |
-| **Observability components** | Actuator health/info/prometheus, custom Micrometer metrics; ECS structured JSON logs; OpenTelemetry trace context generating `traceId`/`spanId` for logs and the error envelope (OTLP export disabled locally); details in Section 5. |
+| **Observability components** | Actuator health/info/prometheus, custom Micrometer metrics; profile-aware logging (readable console locally, ECS JSON in prod/Docker); OpenTelemetry trace context generating `traceId`/`spanId` for logs and the error envelope (OTLP export disabled locally); details in Section 5. |
 | **Docker Compose** | Local runnable environment: MySQL 8 + application container with health checks. |
 
 ### 2.3 REST API surface (controller contract)
@@ -226,7 +226,7 @@ Services are exposed as **interfaces** in `org.pct.uss.service` and implemented 
 | **BookingService** | Outer booking use-case interface; implemented by `BookingServiceImpl`, which delegates to the generic `IdempotencyService` with `BookingIdempotencyHandler`, translates generic idempotency conflicts, records booking metrics, and emits structured event logs. |
 | **AppointmentService** | Read/list/cancel use cases: get by id, list by dealership + overlapping window, and idempotent cancellation. It does not reserve resources; `CANCELLED` frees the interval. |
 | **BookingCoreService** | Pure transactional booking core: resolve IDs/duration, select candidates, acquire locks, re-check overlap, insert the appointment. No idempotency dependency; joins the outer write transaction. |
-| **BookingIdempotencyHandler** | Booking-specific Strategy: request hash, lookup mapping, native reserve/attach, `perform` calling `BookingCoreService`, and replay telemetry through `onReplay`. |
+| **BookingIdempotencyHandler** | Booking-specific Strategy: request hash, lookup mapping, native reserve/attach, `perform` calling `BookingCoreService`, and the `onReplay` signal observed by the replay metrics aspect. |
 | **AvailabilityService** | Handles the additional read-only UX availability endpoint: find active qualified technicians and active bays at the dealership with no overlapping `CONFIRMED` appointment for the interval. Returns candidate lists. Does not lock or reserve; not part of booking correctness. |
 | **IdempotencyService** | Non-transactional generic Template Method orchestrator: validate key, hash, lookup/replay/conflict, execute write, duplicate-key re-read. |
 | **IdempotencyOperationExecutor** | Operation executor for the Template Method: `@Transactional(REQUIRES_NEW)` for read-only lookup and write reserve/perform/attach. |
@@ -611,7 +611,7 @@ This endpoint is an **additional read-only UX preview** so a UI can list availab
 
 ### 5.1 Logging
 
-- **Structured JSON console logs** using Spring Boot ECS format (`logging.structured.format.console=ecs`): one JSON object per line with timestamp, log level, logger, service name, message, and MDC fields.
+- **Profile-aware console logs:** the `local` profile uses a readable pattern with `traceId`/`spanId`; the `prod` profile (used by Docker Compose) enables Spring Boot ECS JSON via `logging.structured.format.console=ecs`. ECS output is one JSON object per line with timestamp, log level, logger, service name, message, and MDC fields.
 - MDC carries `traceId`/`spanId` through the request; they are populated by OpenTelemetry tracing, not from a client-supplied header.
 - Event messages use key-value fields (for example `booking_succeeded appointmentId=... dealershipId=...`, `idempotent_replay key=...`, `appointment_cancelled appointmentId=...`). No customer PII (name/email/phone) or raw request bodies are logged; IDs and outcomes are sufficient.
 - Key events: booking success/conflict/validation error, availability check, idempotent replay, cancellation, and cancellation no-op for an already-cancelled appointment.
@@ -655,7 +655,7 @@ Metrics are recorded by `MetricsAspect` AOP advice; service and handler logic ha
 
 | Concern | Status |
 |---|---|
-| Structured JSON logs | Implemented — ECS JSON console logs; `traceId`/`spanId` from MDC |
+| Structured JSON logs | Implemented in `prod` profile (Docker); `local` profile uses readable console logs; `traceId`/`spanId` from MDC |
 | Micrometer metrics | Implemented — custom booking/availability/replay metrics; Prometheus endpoint tested |
 | Actuator health/prometheus | Implemented and covered by integration/manual checks |
 | Tracing | OpenTelemetry trace context active; OTLP export disabled locally |
@@ -687,7 +687,7 @@ I used the AI coding agent as a **design partner, implementation assistant, and 
 | Idempotency | Proposed optional key support, then refactored through several review rounds | Review changed the design: separate `BookingIdempotencyHandler`, generic Template Method, key moved into `IdempotentCommand`, declarative transaction boundaries, and improved naming |
 | Persistence edge cases | Implemented idempotency storage and tests | JPA `save()` was rejected for the client-assigned key because it takes the merge path; native INSERT/UPDATE is used instead |
 | Time handling | Implemented UTC conversion and regression tests | Confirmed that setting `hibernate.jdbc.time_zone` shifts `LocalDateTime` values in this setup; it is intentionally not set |
-| Observability | Implemented Micrometer metrics, ECS JSON logging, and tests; later moved metric recording from service logic to AOP at review request | Verified metric names/outcome labels through `/actuator/prometheus`, and confirmed `traceId`/`spanId` in structured logs |
+| Observability | Implemented Micrometer metrics, profile-aware logging (local console text, prod ECS JSON), and tests; later moved metric recording from service logic to AOP at review request | Verified metric names/outcome labels through `/actuator/prometheus`, and confirmed `traceId`/`spanId` in structured logs |
 | Tests and review | Added tests and reformatted unit tests to Given-When-Then naming/sections | Rejected tests that only mocked repository behavior as proof of locking; retained integration and concurrency coverage |
 
 ### 6.4 Examples of AI over-reach corrected

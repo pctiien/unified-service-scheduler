@@ -48,7 +48,7 @@ REST controllers  ──►  service interfaces  ──►  service.impl  ──
 - **Repositories** (`repository`): Spring Data JPA; custom JPQL for availability and pessimistic locks.
 - **MySQL 8** is the system of record; InnoDB row locks provide the concurrency guarantee.
 - **Flyway** owns the schema and reference/demo seed.
-- **Observability**: Actuator health/prometheus, custom Micrometer metrics, ECS structured JSON logs, OpenTelemetry trace context.
+- **Observability**: Actuator health/prometheus, custom Micrometer metrics, profile-aware logs (readable local console, ECS JSON in prod/Docker), OpenTelemetry trace context.
 
 ## Booking flow (happy path)
 
@@ -107,7 +107,7 @@ The double-booking risk is handled by **one transaction** per booking:
 ## Observability
 
 - **Metrics**: AOP (`MetricsAspect`) records booking outcomes + duration, availability requests + duration, and idempotent replay count around `@TrackBooking` / `@TrackAvailability` / `@TrackIdempotentReplay` methods. `AppointmentMetrics` is the thin registry wrapper; `IdempotencyHandler.onReplay` is the replay signal. Tags are low-cardinality (`outcome`, `available`). `/actuator/prometheus` exposes the metrics.
-- **Structured logging**: console logs use Spring Boot ECS JSON format (`logging.structured.format.console=ecs`); OTel `traceId`/`spanId` are included from MDC. Key events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation.
+- **Logging profiles**: `local` uses a readable console pattern with `traceId`/`spanId`; `prod` (used by Docker Compose) uses Spring Boot ECS JSON (`logging.structured.format.console=ecs`). OTel `traceId`/`spanId` are included from MDC. Key events include booking success/conflict/validation, availability checks, idempotent replay, and cancellation.
 - **Tracing/export**: OpenTelemetry trace context is active; OTLP export is disabled locally because there is no collector.
 - **Health**: `/actuator/health` includes DB health; no customer PII or raw request bodies are logged.
 
@@ -144,7 +144,7 @@ Boot 4 notes: use `spring-boot-starter-webmvc` (not deprecated `starter-web`); J
 - OTel trace context creates `traceId`/`spanId`; they are in MDC and used for logs/error envelope.
 - OTLP export is disabled locally (no collector); production would configure an endpoint.
 - Actuator exposes `health`, `info`, `prometheus`.
-- Custom metrics + structured JSON logging are still planned (D3).
+- Custom metrics and profile-aware structured logging are implemented.
 
 ## Out of scope
 
