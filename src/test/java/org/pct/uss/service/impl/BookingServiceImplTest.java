@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.pct.uss.domain.AppointmentStatus;
 import org.pct.uss.exception.AppointmentConflictException;
 import org.pct.uss.exception.IdempotencyConflictException;
+import org.pct.uss.exception.RequestValidationException;
 import org.pct.uss.service.IdempotencyHandler;
 import org.pct.uss.service.IdempotencyService;
 import org.pct.uss.service.dto.BookingCommand;
@@ -84,5 +85,20 @@ class BookingServiceImplTest {
         assertThat(thrown)
                 .isInstanceOf(AppointmentConflictException.class)
                 .hasMessage("key conflict");
+    }
+
+    @Test
+    void givenValidationError_whenBook_thenPropagatesValidationException() {
+        // given
+        when(idempotencyService.execute(COMMAND, bookingIdempotencyHandler))
+                .thenThrow(new RequestValidationException("invalid idempotency key"));
+
+        // when
+        Throwable thrown = catchThrowable(() -> service.book(COMMAND));
+
+        // then
+        assertThat(thrown)
+                .isInstanceOf(RequestValidationException.class)
+                .hasMessage("invalid idempotency key");
     }
 }

@@ -34,6 +34,8 @@
 
 | D-026 | Appointment read/list/cancel: list uses the half-open overlap window `[from, to)`, start-time ordering, all statuses, and no pagination; `DELETE` is idempotent for `CONFIRMED`/`CANCELLED` and rejects `COMPLETED` with `409` | The list semantics match the half-open interval rule used for availability/booking; status-based cancellation keeps the row for history and immediately frees the interval because overlap queries filter `CONFIRMED`. Idempotent cancel makes client retries safe |
 
+| D-027 | Observability uses low-cardinality Micrometer counters/timers (`appointments.bookings`, `appointments.booking.duration`, `appointments.availability.requests`, `appointments.availability.duration`, `appointments.idempotent.replays`) recorded by `MetricsAspect` AOP advice around `@TrackBooking` / `@TrackAvailability` / `@TrackIdempotentReplay`; ECS JSON console logs with MDC `traceId`/`spanId`. The `onReplay` handler hook remains the replay signal; the aspect records the metric | Metrics stay out of service/handler logic; AOP owns timing/outcome mapping; ECS JSON gives structured logs without a custom encoder. The hook is needed because generic idempotency must signal replay, while the aspect owns the metric |
+
 ## Rejected alternatives / approaches
 
 - **`appointment_slots` bucket table** — fixed 15-minute grid, write amplification, extra code; not compatible with arbitrary start minutes.
