@@ -20,11 +20,11 @@
 | `GET /api/v1/appointments/{id}`, list by dealership/window, `DELETE` cancel | Done — read/list/cancel with idempotent cancel |
 | Custom metrics + structured JSON logs | Done — AOP-recorded Micrometer metrics + ECS JSON console logs |
 | Indexes aligned to access patterns (V4 migration) | Done — verified by `SchemaIndexIntegrationTest` |
-| README + full design doc in repo + AI narrative | **Not yet** (D4) |
-| Docker app image / video | **Not yet** |
+| README + full design doc in repo + AI narrative | Done — README, `docs/system-design.md`, AI narrative, demo script |
+| Docker app image / video | **Not yet** — Docker next; video script ready |
 | AI context pack (`AGENTS.md` + `docs/context/`) | Added (PR #3 merged into the D2 branch) |
 
-At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, observability) are implemented. D4 deliverables are next. Never push/merge to `main`; the user merges PRs after review.
+At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, observability) are implemented. D4 documentation is prepared; remaining D4 work is the Docker app service and video recording. Never push/merge to `main`; the user merges PRs after review.
 
 ## What is already implemented
 
@@ -49,10 +49,10 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 
 ## Next steps (planned)
 
-1. **D4 — deliverables** (next)
-   - README + `AI Collaboration Narrative` (required by the challenge).
-   - Place the full design document at `docs/system-design.md` (current compact summary is `SYSTEM.md`).
-   - Dockerfile / Compose app service if time permits; demo script; video.
+1. **D4 — remaining deliverables** (next)
+   - Dockerfile / Compose app service.
+   - Record the demo video using [demo-script.md](../demo-script.md).
+   - README, full design document, AI narrative, and demo script are prepared in the D4 docs branch.
 
 ## Deferred backlog (post-MVP)
 
@@ -66,7 +66,7 @@ At the snapshot, D2 and all D3 work (idempotency, appointment read/list/cancel, 
 - OTel trace/metrics/log export is disabled in the local profile because there is no collector.
 - Integration tests use Testcontainers MySQL 8; Docker must be running. Local `GRADLE_USER_HOME` may need to be set outside `~/.gradle` in sandboxes.
 - A demo appointment inserted during manual verification should be cleaned from the Compose MySQL volume before demos.
-- `docs/system-design.md` is not in the repo yet; see `SYSTEM.md` for the compact design summary.
+- The Docker app service and video recording are not complete yet.
 - Booking requires an existing `vehicleId`. Vehicle onboarding (add-vehicle flow) is deferred post-MVP: frontend will call an add-vehicle API and then the existing booking API; the booking API contract stays unchanged. See `DECISIONS.md` D-019.
 
 ## Do not re-open without new evidence

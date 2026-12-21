@@ -1,6 +1,6 @@
 # SYSTEM — scenario, architecture, and invariants
 
-> Compact design summary for AI agents. The full design document will live at `docs/system-design.md`; decision rationale is in `DECISIONS.md`.
+> Compact design summary for AI agents. The full design document is at [`docs/system-design.md`](../system-design.md); decision rationale is in `DECISIONS.md`.
 
 ## Scenario
 
